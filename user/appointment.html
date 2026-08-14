@@ -75,6 +75,7 @@
             where
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { firebaseConfig } from "../firebase-config.js";
+        import { showFeedbackMessage } from "./feedback-dialog.mjs";
 
 
         const app = initializeApp(firebaseConfig);
@@ -250,7 +251,7 @@
             if (!visit || !currentUser) return;
 
             if (!canRequestChange(visit.status)) {
-                alert("A request is already pending or this visit can no longer be changed.");
+                showFeedbackMessage("A request is already pending or this visit can no longer be changed.", { title: "Request Not Available", tone: "amber" });
                 return;
             }
 
@@ -287,13 +288,13 @@
                     });
                 } catch (notificationError) {
                     console.warn("Admin notification failed after the visit request was saved.", notificationError);
-                    alert("Your request was saved, but the shelter notification could not be created. The request is still visible to staff.");
+                    showFeedbackMessage("Your request was saved, but the shelter notification could not be created. The request is still visible to staff.", { title: "Notification Not Sent", tone: "amber" });
                 }
 
                 await loadAppointments(currentUser);
             } catch (error) {
                 console.error("Visit change request error:", error);
-                alert("Unable to send your request. Please try again or message the shelter.");
+                showFeedbackMessage("Unable to send your request. Please try again or message the shelter.");
             } finally {
                 requestInFlight = false;
             }

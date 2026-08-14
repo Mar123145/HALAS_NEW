@@ -111,6 +111,7 @@
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { firebaseConfig } from "../firebase-config.js";
         import { canWithdrawApplication, isWorkflowConflict, withdrawApplicationAtomically } from "../admin/firestore-workflows.mjs";
+        import { showFeedbackMessage } from "./feedback-dialog.mjs";
 
 
         const app = initializeApp(firebaseConfig);
@@ -333,7 +334,7 @@
             if (!currentUser || withdrawalBusy) return;
             const appRecord = applications.find((item) => item.id === applicationId);
             if (!appRecord || !canWithdrawApplication(appRecord.status)) {
-                alert("This application can no longer be withdrawn. Refresh the page to see its latest status.");
+                showFeedbackMessage("This application can no longer be withdrawn. Refresh the page to see its latest status.", { title: "Withdrawal Not Available", tone: "amber" });
                 return;
             }
 
@@ -351,7 +352,7 @@
                 result = await withdrawApplicationAtomically(db, applicationId, currentUser.uid, reason);
             } catch (error) {
                 console.error("Application withdrawal error:", error);
-                alert(isWorkflowConflict(error)
+                showFeedbackMessage(isWorkflowConflict(error)
                     ? error.message
                     : "Unable to withdraw this application. Please refresh and try again.");
                 await loadApplications(currentUser).catch(() => {});
@@ -385,7 +386,7 @@
             const successMessage = result.appointmentCancelled
                 ? "Your application was withdrawn and its upcoming visit was cancelled."
                 : "Your application was withdrawn.";
-            alert(notificationFailed
+            showFeedbackMessage(notificationFailed
                 ? `${successMessage} The shelter notification could not be created, but the withdrawal remains saved.`
                 : successMessage);
             withdrawalBusy = false;

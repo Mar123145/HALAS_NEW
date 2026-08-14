@@ -183,6 +183,7 @@
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { auth, db } from "../firebase-app.js";
         import { isPetAvailableForApplication } from "../admin/firestore-workflows.mjs";
+        import { showFeedbackMessage } from "./feedback-dialog.mjs";
 
         const logoutBtn = document.getElementById("logoutBtn");
         const savedPetsList = document.getElementById("savedPetsList");
@@ -521,7 +522,7 @@
                 console.error("Could not remove saved pet:", error);
                 savedPets = previous;
                 renderPage();
-                alert("Unable to remove this pet. Please try again.");
+                showFeedbackMessage("Unable to remove this pet. Please try again.");
             }
         };
 

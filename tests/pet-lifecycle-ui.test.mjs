@@ -11,6 +11,13 @@ test("Browse Reserved filter uses the current reserved pet status", async () => 
     assert.match(browse, /status === selectedStatus/);
 });
 
+test("available pet cards do not offer a redundant Mark Available action", async () => {
+    const dashboard = await readFile(new URL("../admin/dashboard.html", import.meta.url), "utf8");
+
+    assert.match(dashboard, /!\["available", "reserved", "adopted"\]\.includes\(normalizeStatus\(pet\.status\)\)/);
+    assert.match(dashboard, />Mark Available<\/button>/);
+});
+
 test("admin forms do not offer manual reserved or adopted lifecycle changes", async () => {
     const [addPet, petDetails] = await Promise.all([
         readFile(new URL("../admin/add-pet.html", import.meta.url), "utf8"),
@@ -49,4 +56,71 @@ test("new and republished listings preserve the permanent lifecycle lock", async
     assert.match(workflows, /if \(pet\.lifecycleLocked === false\)/);
     assert.match(workflows, /lifecycleLocked: true/);
     assert.match(workflows, /transaction\.set\(applicationRef, payload\)/);
+});
+
+test("public pet listings include adopter-visible health and care details", async () => {
+    const [addPet, petDetails, dashboard, adopterDetails] = await Promise.all([
+        readFile(new URL("../admin/add-pet.html", import.meta.url), "utf8"),
+        readFile(new URL("../admin/pet-details.html", import.meta.url), "utf8"),
+        readFile(new URL("../admin/dashboard.html", import.meta.url), "utf8"),
+        readFile(new URL("../user/pet-details.html", import.meta.url), "utf8")
+    ]);
+
+    const listingBlock = (source, marker) => {
+        const start = source.indexOf(marker);
+        assert.ok(start >= 0, `Missing ${marker}`);
+        const end = source.indexOf("};", start);
+        assert.ok(end > start, `Could not isolate ${marker}`);
+        return source.slice(start, end);
+    };
+
+    const addListing = listingBlock(addPet, "const publicListing = {");
+    const editListing = listingBlock(petDetails, "const publicListing = {");
+    const dashboardListing = listingBlock(dashboard, "const payload = {");
+    for (const listing of [addListing, editListing, dashboardListing]) {
+        for (const field of [
+            "weight", "healthStatus", "vaccinationStatus", "medicalConditions",
+            "allergies", "medications", "lastVetVisit", "nextVetAppointment",
+            "rescueDate", "previousOwnerInfo", "behaviorNotes", "traumaCareNotes"
+        ]) {
+            assert.match(listing, new RegExp(`\\b${field}:`));
+        }
+    }
+
+    assert.match(adopterDetails, /\["traumaCareNotes", "specialCareNotes", "traumaSpecialCareNotes", "traumaOrSpecialCareNotes"\]/);
+    assert.match(adopterDetails, /\["previousOwnerInfo", "previousOwnerInformation"\]/);
+    assert.match(adopterDetails, /addCareNote\(careDetails, "Previous Owner \/ Background", previousOwnerInfo\)/);
+    assert.match(adopterDetails, /"5": "Ideal"/);
+    assert.match(adopterDetails, /`\$\{score\}\/9 — \$\{labels\[score\]\}`/);
+});
+
+test("private-profile publishing uses an integrated optional-description modal", async () => {
+    const dashboard = await readFile(new URL("../admin/dashboard.html", import.meta.url), "utf8");
+
+    assert.match(dashboard, /id="listingModal"/);
+    assert.match(dashboard, />Edit Private Profile<\/a>/);
+    assert.match(dashboard, />Sync Public Listing<\/button>/);
+    assert.match(dashboard, /Public adoption description[\s\S]{0,100}\(optional\)/);
+    assert.match(dashboard, /Adopter-facing profile details—including weight, health information, rescue date, previous-owner background, behavior, and care notes—are synchronized automatically/);
+    assert.match(dashboard, /await showListingPrompt\(profile, existingListing\)/);
+    assert.doesNotMatch(dashboard, /window\.prompt\s*\(/);
+});
+
+test("application workflows do not use browser-native localhost dialogs", async () => {
+    for (const path of [
+        "../admin/add-pet.html",
+        "../admin/pet-details.html",
+        "../admin/dashboard.html",
+        "../admin/application-details.html",
+        "../admin/messages.html",
+        "../admin/schedule-visit.html",
+        "../user/application.html",
+        "../user/appointment.html",
+        "../user/browse.html",
+        "../user/dashboard.html",
+        "../user/saved-pets.html"
+    ]) {
+        const page = await readFile(new URL(path, import.meta.url), "utf8");
+        assert.doesNotMatch(page, /(?:window\.)?(?:alert|prompt|confirm)\s*\(/, path);
+    }
 });

@@ -249,6 +249,7 @@
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { firebaseConfig } from "../firebase-config.js";
         import { calculateProfileCompletion } from "./profile-completion.mjs";
+        import { showFeedbackMessage } from "./feedback-dialog.mjs";
 
 
         const app = initializeApp(firebaseConfig);
@@ -911,7 +912,7 @@
             } catch (error) {
                 console.error("Dashboard loading error:", error);
                 hideLoading();
-                alert("Unable to load dashboard data. Please check your Firebase rules and collections.");
+                showFeedbackMessage("Unable to load dashboard data. Please try again.");
             }
         });
 

@@ -308,7 +308,7 @@
 
                     <div>
                         <label for="previousOwnerInfo" class="block text-sm font-semibold text-gray-700 mb-2">Previous Owner Information</label>
-                        <textarea id="previousOwnerInfo" rows="3" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                        <textarea id="previousOwnerInfo" rows="3" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Public-safe background only. Do not include names, contact details, or private staff notes."></textarea>
                     </div>
 
                     <div>
@@ -343,6 +343,17 @@
         </form>
     </main>
 
+    <div id="messageModal" class="hidden fixed inset-0 bg-black/40 z-[140] flex items-center justify-center px-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
+            <div id="messageIcon" class="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="info" class="w-7 h-7 text-blue-600"></i>
+            </div>
+            <h2 id="messageTitle" class="text-2xl font-bold text-gray-900 text-center mb-2">Animal Details</h2>
+            <p id="messageText" class="text-gray-600 text-center whitespace-pre-wrap mb-6"></p>
+            <button id="messageCloseBtn" type="button" class="w-full px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium">Close</button>
+        </div>
+    </div>
+
     <script type="module">
         import {
             onAuthStateChanged,
@@ -371,6 +382,11 @@
         const photoPreview = document.getElementById("photoPreview");
         const photoPlaceholder = document.getElementById("photoPlaceholder");
         const animalPhoto = document.getElementById("animalPhoto");
+        const messageModal = document.getElementById("messageModal");
+        const messageIcon = document.getElementById("messageIcon");
+        const messageTitle = document.getElementById("messageTitle");
+        const messageText = document.getElementById("messageText");
+        const messageCloseBtn = document.getElementById("messageCloseBtn");
 
         const params = new URLSearchParams(window.location.search);
         const petId = params.get("id");
@@ -403,6 +419,28 @@
             return value || null;
         }
 
+        function showMessage(title, text, { tone = "red", redirectTo = "" } = {}) {
+            const toneClasses = tone === "green"
+                ? ["bg-green-50", "text-green-600", "check-circle"]
+                : tone === "amber"
+                    ? ["bg-amber-50", "text-amber-600", "triangle-alert"]
+                    : ["bg-red-50", "text-red-600", "circle-alert"];
+            messageTitle.textContent = title;
+            messageText.textContent = text;
+            messageIcon.className = `w-14 h-14 rounded-full ${toneClasses[0]} flex items-center justify-center mx-auto mb-4`;
+            messageIcon.innerHTML = `<i data-lucide="${toneClasses[2]}" class="w-7 h-7 ${toneClasses[1]}"></i>`;
+            messageModal.dataset.redirectTo = redirectTo;
+            messageModal.classList.remove("hidden");
+            lucide.createIcons();
+        }
+
+        function closeMessage() {
+            const redirectTo = messageModal.dataset.redirectTo;
+            messageModal.classList.add("hidden");
+            messageModal.dataset.redirectTo = "";
+            if (redirectTo) window.location.href = redirectTo;
+        }
+
         function urlListValue(id) {
             return valueOf(id)
                 .split(/\r?\n/)
@@ -414,12 +452,12 @@
             if (!file) return true;
 
             if (!file.type.startsWith("image/")) {
-                alert("Please select a valid image file.");
+                showMessage("Invalid Image", "Please select a valid image file.", { tone: "amber" });
                 return false;
             }
 
             if (file.size > maxImageBytes) {
-                alert("Please choose an image smaller than 5 MB.");
+                showMessage("Image Too Large", "Please choose an image smaller than 5 MB.", { tone: "amber" });
                 return false;
             }
 
@@ -516,8 +554,7 @@
 
         async function loadPetDetails() {
             if (!petId) {
-                alert("No animal ID was provided.");
-                window.location.href = "dashboard.html";
+                showMessage("Animal Not Selected", "No animal ID was provided.", { tone: "amber", redirectTo: "dashboard.html" });
                 return;
             }
 
@@ -527,8 +564,7 @@
             ]);
 
             if (!petSnap.exists()) {
-                alert("Animal record was not found.");
-                window.location.href = "dashboard.html";
+                showMessage("Animal Not Found", "The animal record was not found.", { redirectTo: "dashboard.html" });
                 return;
             }
 
@@ -568,7 +604,7 @@
             const size = valueOf("size");
 
             if (!name || !breed || !type || !status || !size) {
-                alert("Please complete the required fields: name, breed, type, status, and size.");
+                showMessage("Required Fields Missing", "Please complete the required fields: name, breed, type, status, and size.", { tone: "amber" });
                 return;
             }
 
@@ -620,6 +656,21 @@
                     displayAge: nullableValue("age"),
                     sex: nullableValue("gender"),
                     gender: nullableValue("gender"),
+                    dateOfBirth: nullableValue("dateOfBirth"),
+                    weight: valueOf("weightKg") ? Number(valueOf("weightKg")) : null,
+                    colorMarkings: nullableValue("colorMarkings"),
+                    bodyConditionScore: nullableValue("bodyConditionScore"),
+                    healthStatus: nullableValue("healthStatus"),
+                    vaccinationStatus: nullableValue("vaccinationStatus"),
+                    medicalConditions: nullableValue("medicalConditions"),
+                    allergies: nullableValue("allergies"),
+                    medications: nullableValue("currentMedications"),
+                    lastVetVisit: nullableValue("lastVetVisit"),
+                    nextVetAppointment: nullableValue("nextVetAppointment"),
+                    rescueDate: nullableValue("rescueDate"),
+                    previousOwnerInfo: nullableValue("previousOwnerInfo"),
+                    behaviorNotes: nullableValue("behaviorNotes"),
+                    traumaCareNotes: nullableValue("traumaCareNotes"),
                     shortDescription: nullableValue("description"),
                     description: nullableValue("description"),
                     adoptionStatus: status,
@@ -652,12 +703,12 @@
 
                 setSaving(false);
                 saveStatusText.textContent = "Changes saved successfully.";
-                alert("Animal details updated successfully.");
+                showMessage("Changes Saved", "Animal details and its public listing were updated successfully.", { tone: "green" });
             } catch (error) {
                 console.error("Save animal details error:", error);
                 setSaving(false);
                 saveStatusText.textContent = "Unable to save changes.";
-                alert("Unable to save animal details. Check Firestore or Storage permissions.");
+                showMessage("Changes Not Saved", "Unable to save animal details. Check Firestore or Storage permissions.");
             }
         }
 
@@ -693,6 +744,11 @@
             window.location.replace("../admin-login.html");
         });
 
+        messageCloseBtn.addEventListener("click", closeMessage);
+        messageModal.addEventListener("click", (event) => {
+            if (event.target === messageModal) closeMessage();
+        });
+
         onAuthStateChanged(auth, async (user) => {
             if (!user) {
                 window.location.replace("../admin-login.html");
@@ -722,8 +778,7 @@
                 hideLoading();
             } catch (error) {
                 console.error("Admin pet details access error:", error);
-                alert("Unable to verify admin access or load animal details.");
-                window.location.href = "dashboard.html";
+                showMessage("Unable to Load Animal", "Unable to verify administrator access or load the animal details.", { redirectTo: "dashboard.html" });
             }
         });
 

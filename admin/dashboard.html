@@ -308,6 +308,31 @@
         </div>
     </div>
 
+    <div id="messageModal" class="hidden fixed inset-0 bg-black/40 z-[140] flex items-center justify-center px-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+            <div id="messageIcon" class="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="circle-alert" class="w-7 h-7 text-red-600"></i>
+            </div>
+            <h2 id="messageTitle" class="text-2xl font-bold text-gray-900 text-center mb-2">Unable to Complete</h2>
+            <p id="messageText" class="text-gray-600 text-center whitespace-pre-wrap mb-6"></p>
+            <button id="messageCloseBtn" type="button" class="w-full px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl">Close</button>
+        </div>
+    </div>
+
+    <div id="listingModal" class="hidden fixed inset-0 bg-black/40 z-[135] flex items-center justify-center px-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
+            <h2 id="listingTitle" class="text-2xl font-bold text-gray-900">Publish for Adoption</h2>
+            <p id="listingText" class="text-gray-600 mt-2"></p>
+            <p class="mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800">Adopter-facing profile details—including weight, health information, rescue date, previous-owner background, behavior, and care notes—are synchronized automatically. Do not include personal contact details or private staff notes in these public-facing fields.</p>
+            <label for="listingDescriptionInput" class="block text-sm font-semibold text-gray-700 mt-5">Public adoption description <span class="font-normal text-gray-400">(optional)</span></label>
+            <textarea id="listingDescriptionInput" maxlength="2000" rows="5" class="mt-2 w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Add a friendly public description for adopters."></textarea>
+            <div class="grid grid-cols-2 gap-3 mt-6">
+                <button id="listingCancelBtn" type="button" class="px-5 py-3 border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium rounded-xl">Cancel</button>
+                <button id="listingActionBtn" type="button" class="px-5 py-3 bg-green-600 hover:bg-green-700 text-white font-medium rounded-xl">Publish</button>
+            </div>
+        </div>
+    </div>
+
     <div id="rejectionModal" class="hidden fixed inset-0 bg-black/40 z-[135] flex items-center justify-center px-4">
         <div class="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
             <h2 class="text-2xl font-bold text-gray-900">Reject Application</h2>
@@ -415,6 +440,17 @@
         const confirmText = document.getElementById("confirmText");
         const confirmCancelBtn = document.getElementById("confirmCancelBtn");
         const confirmActionBtn = document.getElementById("confirmActionBtn");
+        const messageModal = document.getElementById("messageModal");
+        const messageIcon = document.getElementById("messageIcon");
+        const messageTitle = document.getElementById("messageTitle");
+        const messageText = document.getElementById("messageText");
+        const messageCloseBtn = document.getElementById("messageCloseBtn");
+        const listingModal = document.getElementById("listingModal");
+        const listingTitle = document.getElementById("listingTitle");
+        const listingText = document.getElementById("listingText");
+        const listingDescriptionInput = document.getElementById("listingDescriptionInput");
+        const listingCancelBtn = document.getElementById("listingCancelBtn");
+        const listingActionBtn = document.getElementById("listingActionBtn");
         const rejectionModal = document.getElementById("rejectionModal");
         const rejectionText = document.getElementById("rejectionText");
         const rejectionReasonInput = document.getElementById("rejectionReasonInput");
@@ -440,6 +476,7 @@
         let confirmResolver = null;
         let rejectionResolver = null;
         let rescheduleResolver = null;
+        let listingResolver = null;
 
         function hideLoading() {
             loadingOverlay.classList.add("hidden");
@@ -480,6 +517,45 @@
             if (confirmResolver) {
                 confirmResolver(value);
                 confirmResolver = null;
+            }
+        }
+
+        function showMessage(text, { title = "Unable to Complete", tone = "red", redirectTo = "" } = {}) {
+            const isWarning = tone === "amber";
+            messageTitle.textContent = title;
+            messageText.textContent = text;
+            messageIcon.className = `w-14 h-14 rounded-full ${isWarning ? "bg-amber-50" : "bg-red-50"} flex items-center justify-center mx-auto mb-4`;
+            messageIcon.innerHTML = `<i data-lucide="${isWarning ? "triangle-alert" : "circle-alert"}" class="w-7 h-7 ${isWarning ? "text-amber-600" : "text-red-600"}"></i>`;
+            messageModal.dataset.redirectTo = redirectTo;
+            messageModal.classList.remove("hidden");
+            lucide.createIcons();
+        }
+
+        function closeMessage() {
+            const redirectTo = messageModal.dataset.redirectTo;
+            messageModal.classList.add("hidden");
+            messageModal.dataset.redirectTo = "";
+            if (redirectTo) window.location.replace(redirectTo);
+        }
+
+        function showListingPrompt(profile, existingListing) {
+            const isUpdate = Boolean(existingListing);
+            listingTitle.textContent = isUpdate ? "Update Public Listing" : "Publish for Adoption";
+            listingText.textContent = `${profile.name || "This animal"}'s adopter-visible profile fields will be copied to the public listing.`;
+            listingDescriptionInput.value = existingListing?.description || profile.publicDescription || "";
+            listingActionBtn.textContent = isUpdate ? "Update Listing" : "Publish";
+            listingModal.classList.remove("hidden");
+            listingDescriptionInput.focus();
+            return new Promise((resolve) => {
+                listingResolver = resolve;
+            });
+        }
+
+        function closeListingPrompt(value) {
+            listingModal.classList.add("hidden");
+            if (listingResolver) {
+                listingResolver(value);
+                listingResolver = null;
             }
         }
 
@@ -793,7 +869,7 @@
                 lucide.createIcons();
             } catch (error) {
                 console.error("Admin dashboard loading error:", error);
-                alert("Unable to load admin dashboard data. Check your Firestore rules for admin permissions.");
+                showMessage("Unable to load admin dashboard data. Check your Firestore rules for admin permissions.");
             } finally {
                 hideLoading();
             }
@@ -1005,7 +1081,7 @@
                                 <a href="pet-details.html?id=${encodeURIComponent(pet.id)}" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium text-center">
                                     View Details / Edit
                                 </a>
-                                ${!["reserved", "adopted"].includes(normalizeStatus(pet.status))
+                                ${!["available", "reserved", "adopted"].includes(normalizeStatus(pet.status))
                                     ? `<button type="button" onclick="updatePetStatus('${escapeJsString(pet.id)}', 'available')" class="px-3 py-2 border border-gray-300 hover:bg-gray-50 rounded-xl text-sm font-medium">Mark Available</button>`
                                     : `<p class="text-xs text-center text-gray-500">Manage this status from the linked adoption record.</p>`}
                             </div>
@@ -1077,13 +1153,19 @@
                             <div><dt class="font-semibold text-gray-700 inline">Care notes:</dt> <dd class="inline text-gray-500">${escapeHtml(careNotes)}</dd></div>
                         </dl>
                         ${isPublished
-                            ? `<div class="grid grid-cols-2 gap-2">
-                                <button type="button" onclick="publishProfile('${escapeJsString(profile.id)}')" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium">Update Listing</button>
-                                ${lifecycleProtected
-                                    ? `<button type="button" disabled title="Listings with application or adoption history cannot be unpublished." class="px-3 py-2 border border-gray-200 bg-gray-100 text-gray-400 rounded-xl text-sm font-medium cursor-not-allowed">Protected</button>`
-                                    : `<button type="button" onclick="unpublishProfile('${escapeJsString(profile.id)}')" class="px-3 py-2 border border-red-200 text-red-700 hover:bg-red-50 rounded-xl text-sm font-medium">Unpublish</button>`}
+                            ? `<div class="space-y-2">
+                                <a href="pet-details.html?id=${encodeURIComponent(profile.id)}" class="block w-full px-3 py-2 border border-blue-200 text-blue-700 hover:bg-blue-50 rounded-xl text-sm font-medium text-center">Edit Private Profile</a>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button type="button" onclick="publishProfile('${escapeJsString(profile.id)}')" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium">Sync Public Listing</button>
+                                    ${lifecycleProtected
+                                        ? `<button type="button" disabled title="Listings with application or adoption history cannot be unpublished." class="px-3 py-2 border border-gray-200 bg-gray-100 text-gray-400 rounded-xl text-sm font-medium cursor-not-allowed">Protected</button>`
+                                        : `<button type="button" onclick="unpublishProfile('${escapeJsString(profile.id)}')" class="px-3 py-2 border border-red-200 text-red-700 hover:bg-red-50 rounded-xl text-sm font-medium">Unpublish</button>`}
+                                </div>
                                </div>`
-                            : `<button type="button" onclick="publishProfile('${escapeJsString(profile.id)}')" class="w-full px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm font-medium">Publish for Adoption</button>`}
+                            : `<div class="grid grid-cols-2 gap-2">
+                                <a href="pet-details.html?id=${encodeURIComponent(profile.id)}" class="px-3 py-2 border border-blue-200 text-blue-700 hover:bg-blue-50 rounded-xl text-sm font-medium text-center">Edit Private Profile</a>
+                                <button type="button" onclick="publishProfile('${escapeJsString(profile.id)}')" class="px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm font-medium">Publish for Adoption</button>
+                               </div>`}
                     </article>
                 `;
             }).join("");
@@ -1124,6 +1206,21 @@
                 displayAge: displayAgeForProfile(profile),
                 sex: profile.sex || null,
                 gender: profile.sex || null,
+                dateOfBirth: profile.dateOfBirth || null,
+                weight: profile.weight ?? null,
+                colorMarkings: profile.color || null,
+                bodyConditionScore: profile.bodyCondition || null,
+                healthStatus: profile.healthStatus || null,
+                vaccinationStatus: profile.vaccinationStatus || null,
+                medicalConditions: profile.medicalNotes || null,
+                allergies: profile.allergies || null,
+                medications: profile.medications || null,
+                lastVetVisit: profile.lastVetVisit || null,
+                nextVetAppointment: profile.nextVetAppointment || null,
+                rescueDate: profile.rescueDate || null,
+                previousOwnerInfo: profile.previousOwnerInformation || null,
+                behaviorNotes: profile.behaviorNotes || null,
+                traumaCareNotes: profile.traumaCareNotes || null,
                 shortDescription: description || null,
                 description: description || null,
                 adoptionStatus: status,
@@ -1360,17 +1457,17 @@
                 const currentStatus = normalizeStatus(applicationRecord?.status);
 
                 if (isFinalStatus(currentStatus)) {
-                    alert("This application already has a final decision.");
+                    showMessage("This application already has a final decision.", { title: "Application Already Final", tone: "amber" });
                     return;
                 }
 
                 if (status === "reviewing" && currentStatus !== "pending") {
-                    alert("Only pending applications can be marked under review.");
+                    showMessage("Only pending applications can be marked under review.", { title: "Action Not Available", tone: "amber" });
                     return;
                 }
 
                 if (status === "approved" && normalizeStatus(applicationRecord?.status) !== "visit completed") {
-                    alert("Complete the visit before approving this application.");
+                    showMessage("Complete the visit before approving this application.", { title: "Visit Required", tone: "amber" });
                     return;
                 }
 
@@ -1440,14 +1537,14 @@
                                 : `<p>Your application for <strong>${escapeHtml(petName)}</strong> is now <strong>${escapeHtml(status)}</strong>.</p>`
                         );
                     });
-                    if (!notified) alert("The application was updated, but its notification could not be sent.");
+                    if (!notified) showMessage("The application was updated, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
                 }
 
                 await loadAdminDashboard();
                 switchTab("applications");
             } catch (error) {
                 console.error("Application update error:", error);
-                alert(isWorkflowConflict(error)
+                showMessage(isWorkflowConflict(error)
                     ? `${error.message} The dashboard will refresh to show the latest state.`
                     : "Could not update the application because of a network or Firestore error.");
                 await runOptionalSideEffect("Dashboard refresh", loadAdminDashboard);
@@ -1463,7 +1560,7 @@
                 const petRecord = pets.find((pet) => pet.id === petId);
                 const petName = petRecord?.name || "this animal";
                 if (status === "adopted" || status === "reserved") {
-                    alert("Use the application adoption lifecycle to reserve or complete an adoption.");
+                    showMessage("Use the application adoption lifecycle to reserve or complete an adoption.", { title: "Workflow-Managed Status", tone: "amber" });
                     return;
                 }
                 const confirmed = await showConfirm(
@@ -1484,7 +1581,7 @@
                 switchTab("pets");
             } catch (error) {
                 console.error("Pet update error:", error);
-                alert("Could not update animal status. Check admin Firestore permissions.");
+                showMessage("Could not update animal status. Check admin Firestore permissions.");
             }
         };
 
@@ -1531,14 +1628,14 @@
                         });
                         await queueEmail(committedVisit.email || committedVisit.applicantEmail, notificationTitle, `<p>${escapeHtml(notificationMessage)}</p>`);
                     });
-                    if (!notified) alert("The visit was updated, but its notification could not be sent.");
+                    if (!notified) showMessage("The visit was updated, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
                 }
 
                 await loadAdminDashboard();
                 switchTab("visits");
             } catch (error) {
                 console.error("Visit update error:", error);
-                alert(isWorkflowConflict(error) ? error.message : "Could not update the visit because of a network or Firestore error.");
+                showMessage(isWorkflowConflict(error) ? error.message : "Could not update the visit because of a network or Firestore error.");
                 await runOptionalSideEffect("Dashboard refresh", loadAdminDashboard);
             } finally {
                 if (actionButton) actionButton.disabled = false;
@@ -1549,18 +1646,7 @@
             const profile = petProfiles.find((item) => item.id === profileId);
             if (!profile) return;
             const existingListing = pets.find((item) => item.id === profileId);
-            const confirmed = await showConfirm(
-                existingListing ? "Update Public Listing?" : "Publish for Adoption?",
-                `Only public-safe fields for ${profile.name || "this animal"} will be copied to pets/${profileId}.`,
-                existingListing ? "Update Listing" : "Publish",
-                "green"
-            );
-            if (!confirmed) return;
-
-            const description = window.prompt(
-                "Public adoption description (do not include medical, owner, or care details):",
-                existingListing?.description || profile.publicDescription || ""
-            );
+            const description = await showListingPrompt(profile, existingListing);
             if (description === null) return;
 
             try {
@@ -1577,7 +1663,7 @@
                 switchTab("profiles");
             } catch (error) {
                 console.error("Profile publishing error:", error);
-                alert("Could not publish this profile. Check admin Firestore permissions.");
+                showMessage("Could not publish this profile. Check admin Firestore permissions.");
             }
         };
 
@@ -1596,7 +1682,7 @@
                 || hasApplicationHistory
                 || hasAdoptionHistory;
             if (lifecycleProtected) {
-                alert("This listing cannot be unpublished because it is reserved, adopted, or has application/adoption history.");
+                showMessage("This listing cannot be unpublished because it is reserved, adopted, or has application/adoption history.", { title: "Listing Protected", tone: "amber" });
                 return;
             }
             const confirmed = await showConfirm(
@@ -1620,7 +1706,7 @@
                 switchTab("profiles");
             } catch (error) {
                 console.error("Profile unpublish error:", error);
-                alert("Could not remove this public listing. Check admin Firestore permissions.");
+                showMessage("Could not remove this public listing. Check admin Firestore permissions.");
             }
         };
 
@@ -1664,11 +1750,11 @@
                 const { dateValue, timeValue } = reschedule;
                 const scheduledAt = new Date(`${dateValue}T${timeValue}`);
                 if (Number.isNaN(scheduledAt.getTime()) || scheduledAt.getTime() < Date.now()) {
-                    alert("Please enter a valid future date and time.");
+                    showMessage("Please enter a valid future date and time.", { title: "Invalid Schedule", tone: "amber" });
                     return;
                 }
                 if (slotIsBooked(dateValue, timeValue, visitId)) {
-                    alert("That date and time already has a scheduled visit.");
+                    showMessage("That date and time already has a scheduled visit.", { title: "Time Already Booked", tone: "amber" });
                     return;
                 }
 
@@ -1715,13 +1801,13 @@
                         });
                         await queueEmail(email, notificationTitle, `<p>${escapeHtml(notificationMessage)}</p>`);
                     });
-                    if (!notified) alert("The visit request was resolved, but its notification could not be sent.");
+                    if (!notified) showMessage("The visit request was resolved, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
                 }
                 await loadAdminDashboard();
                 switchTab("visits");
             } catch (error) {
                 console.error("Visit request update error:", error);
-                alert(isWorkflowConflict(error) ? error.message : "Could not resolve this visit request because of a network or Firestore error.");
+                showMessage(isWorkflowConflict(error) ? error.message : "Could not resolve this visit request because of a network or Firestore error.");
                 await runOptionalSideEffect("Dashboard refresh", loadAdminDashboard);
             } finally {
                 if (actionButton) actionButton.disabled = false;
@@ -1732,6 +1818,15 @@
         confirmActionBtn.addEventListener("click", () => closeConfirm(true));
         confirmModal.addEventListener("click", (event) => {
             if (event.target === confirmModal) closeConfirm(false);
+        });
+        messageCloseBtn.addEventListener("click", closeMessage);
+        messageModal.addEventListener("click", (event) => {
+            if (event.target === messageModal) closeMessage();
+        });
+        listingCancelBtn.addEventListener("click", () => closeListingPrompt(null));
+        listingActionBtn.addEventListener("click", () => closeListingPrompt(listingDescriptionInput.value.trim()));
+        listingModal.addEventListener("click", (event) => {
+            if (event.target === listingModal) closeListingPrompt(null);
         });
         rejectionCancelBtn.addEventListener("click", () => closeRejectionPrompt(null));
         rejectionConfirmBtn.addEventListener("click", () => {
@@ -1805,8 +1900,7 @@
                 await loadAdminDashboard();
             } catch (error) {
                 console.error("Admin access check error:", error);
-                alert("Unable to verify admin access. Check Firestore rules.");
-                window.location.replace("../admin-login.html");
+                showMessage("Unable to verify admin access. Check Firestore rules.", { redirectTo: "../admin-login.html" });
             }
         });
 

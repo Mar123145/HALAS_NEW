@@ -175,6 +175,7 @@
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
 
     import { auth, db } from "../firebase-app.js";
+    import { showFeedbackMessage } from "./feedback-dialog.mjs";
     let currentUser = null;
 
     let pets = [];
@@ -424,7 +425,7 @@
                 console.error("Error removing saved pet:", error);
                 favorites.push(id);
                 renderPets();
-                alert("Unable to remove this pet from your saved list. Please try again.");
+                showFeedbackMessage("Unable to remove this pet from your saved list. Please try again.");
             }
             return;
         }
@@ -450,7 +451,7 @@
             console.error("Error saving pet:", error);
             favorites = favorites.filter(favId => favId !== id);
             renderPets();
-            alert("Unable to save this pet. Please check your Firebase rules and try again.");
+            showFeedbackMessage("Unable to save this pet. Please try again.");
         }
     };
 

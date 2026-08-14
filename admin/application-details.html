@@ -119,6 +119,17 @@
         </div>
     </div>
 
+    <div id="messageModal" class="hidden fixed inset-0 bg-black/40 z-[140] flex items-center justify-center px-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+            <div id="messageIcon" class="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="circle-alert" class="w-7 h-7 text-red-600"></i>
+            </div>
+            <h2 id="messageTitle" class="text-2xl font-bold text-gray-900 text-center mb-2">Unable to Complete</h2>
+            <p id="messageText" class="text-gray-600 text-center whitespace-pre-wrap mb-6"></p>
+            <button id="messageCloseBtn" type="button" class="w-full px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl">Close</button>
+        </div>
+    </div>
+
     <div id="rejectionModal" class="hidden fixed inset-0 bg-black/40 z-[135] flex items-center justify-center px-4">
         <div class="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
             <h2 class="text-2xl font-bold text-gray-900">Reject Application</h2>
@@ -192,6 +203,11 @@
         const confirmReasonError = document.getElementById("confirmReasonError");
         const confirmCancelBtn = document.getElementById("confirmCancelBtn");
         const confirmActionBtn = document.getElementById("confirmActionBtn");
+        const messageModal = document.getElementById("messageModal");
+        const messageIcon = document.getElementById("messageIcon");
+        const messageTitle = document.getElementById("messageTitle");
+        const messageText = document.getElementById("messageText");
+        const messageCloseBtn = document.getElementById("messageCloseBtn");
         const rejectionModal = document.getElementById("rejectionModal");
         const rejectionText = document.getElementById("rejectionText");
         const rejectionReasonInput = document.getElementById("rejectionReasonInput");
@@ -352,6 +368,16 @@
             }
         }
 
+        function showMessage(text, { title = "Unable to Complete", tone = "red" } = {}) {
+            const isWarning = tone === "amber";
+            messageTitle.textContent = title;
+            messageText.textContent = text;
+            messageIcon.className = `w-14 h-14 rounded-full ${isWarning ? "bg-amber-50" : "bg-red-50"} flex items-center justify-center mx-auto mb-4`;
+            messageIcon.innerHTML = `<i data-lucide="${isWarning ? "triangle-alert" : "circle-alert"}" class="w-7 h-7 ${isWarning ? "text-amber-600" : "text-red-600"}"></i>`;
+            messageModal.classList.remove("hidden");
+            lucide.createIcons();
+        }
+
         function showRejectionPrompt(applicantName, petName) {
             rejectionText.textContent = `Explain why ${applicantName}'s application for ${petName} is being rejected.`;
             rejectionReasonInput.value = "";
@@ -446,17 +472,17 @@
             try {
                 const currentStatus = normalizeStatus(currentApplication.status);
                 if (isFinalStatus(currentStatus)) {
-                    alert("This application already has a final decision.");
+                    showMessage("This application already has a final decision.", { title: "Application Already Final", tone: "amber" });
                     return;
                 }
 
                 if (status === "reviewing" && currentStatus !== "pending") {
-                    alert("Only pending applications can be marked under review.");
+                    showMessage("Only pending applications can be marked under review.", { title: "Action Not Available", tone: "amber" });
                     return;
                 }
 
                 if (status === "approved" && normalizeStatus(currentApplication.status) !== "visit completed") {
-                    alert("Complete the visit before approving this application.");
+                    showMessage("Complete the visit before approving this application.", { title: "Visit Required", tone: "amber" });
                     return;
                 }
 
@@ -501,10 +527,10 @@
                     () => notifyApplicant(currentApplication, status, rejectionReason)
                 );
                 await loadApplication();
-                if (!notified) alert("The workflow was saved, but its notification could not be sent.");
+                if (!notified) showMessage("The workflow was saved, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
             } catch (error) {
                 console.error("Application status update error:", error);
-                alert(isWorkflowConflict(error)
+                showMessage(isWorkflowConflict(error)
                     ? `${error.message} Refresh the page to view the latest state.`
                     : "Unable to update application because of a network or Firestore error.");
                 await runOptionalSideEffect("Application refresh", loadApplication);
@@ -687,7 +713,7 @@
             if (workflowBusy || !currentAdoption || currentAdoption.status !== "pending_handover") return;
             const handoverDate = new Date(handoverDateInput.value);
             if (!handoverDateInput.value || Number.isNaN(handoverDate.getTime()) || handoverDate.getTime() <= Date.now()) {
-                alert("Choose a valid future handover date and time.");
+                showMessage("Choose a valid future handover date and time.", { title: "Invalid Handover Schedule", tone: "amber" });
                 return;
             }
             try {
@@ -705,10 +731,10 @@
                     updatedAt: serverTimestamp()
                 }));
                 await loadApplication();
-                if (!notified) alert("The handover was saved, but its notification could not be sent.");
+                if (!notified) showMessage("The handover was saved, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
             } catch (error) {
                 console.error("Handover scheduling error:", error);
-                alert(isWorkflowConflict(error) ? error.message : "Unable to save the handover date.");
+                showMessage(isWorkflowConflict(error) ? error.message : "Unable to save the handover date.");
             } finally {
                 setWorkflowBusy(false);
             }
@@ -718,7 +744,7 @@
             if (workflowBusy || !currentAdoption || currentAdoption.status !== "pending_handover" || !currentAdoption.handoverDate) return;
             const handoverDate = timestampDate(currentAdoption.handoverDate);
             if (!handoverDate || handoverDate.getTime() > Date.now()) {
-                alert("The adoption can only be completed at or after the scheduled handover time.");
+                showMessage("The adoption can only be completed at or after the scheduled handover time.", { title: "Handover Not Ready", tone: "amber" });
                 return;
             }
             const confirmed = await showConfirm(
@@ -743,10 +769,10 @@
                     updatedAt: serverTimestamp()
                 }));
                 await loadApplication();
-                if (!notified) alert("The adoption was completed, but its notification could not be sent.");
+                if (!notified) showMessage("The adoption was completed, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
             } catch (error) {
                 console.error("Adoption completion error:", error);
-                alert(isWorkflowConflict(error) ? error.message : "Unable to complete the adoption.");
+                showMessage(isWorkflowConflict(error) ? error.message : "Unable to complete the adoption.");
                 await runOptionalSideEffect("Application refresh", loadApplication);
             } finally {
                 setWorkflowBusy(false);
@@ -778,10 +804,10 @@
                     updatedAt: serverTimestamp()
                 }));
                 await loadApplication();
-                if (!notified) alert("The adoption was cancelled, but its notification could not be sent.");
+                if (!notified) showMessage("The adoption was cancelled, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
             } catch (error) {
                 console.error("Adoption cancellation error:", error);
-                alert(isWorkflowConflict(error) ? error.message : "Unable to cancel the adoption.");
+                showMessage(isWorkflowConflict(error) ? error.message : "Unable to cancel the adoption.");
                 await runOptionalSideEffect("Application refresh", loadApplication);
             } finally {
                 setWorkflowBusy(false);
@@ -812,6 +838,10 @@
         });
         confirmModal.addEventListener("click", (event) => {
             if (event.target === confirmModal) closeConfirm(false);
+        });
+        messageCloseBtn.addEventListener("click", () => messageModal.classList.add("hidden"));
+        messageModal.addEventListener("click", (event) => {
+            if (event.target === messageModal) messageModal.classList.add("hidden");
         });
         rejectionCancelBtn.addEventListener("click", () => closeRejectionPrompt(null));
         rejectionConfirmBtn.addEventListener("click", () => {

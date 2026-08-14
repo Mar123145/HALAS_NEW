@@ -334,7 +334,7 @@
 
                     <div>
                         <label for="previousOwnerInfo" class="block text-sm font-semibold text-gray-700 mb-2">Previous Owner Information</label>
-                        <textarea id="previousOwnerInfo" name="previousOwnerInfo" rows="3" placeholder="Known previous owner details or background."
+                        <textarea id="previousOwnerInfo" name="previousOwnerInfo" rows="3" placeholder="Public-safe background only. Do not include names, contact details, or private staff notes."
                             class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
                     </div>
 
@@ -381,7 +381,7 @@
             </div>
             <h2 id="messageTitle" class="text-2xl font-bold text-gray-900 text-center mb-2">Message</h2>
             <p id="messageText" class="text-gray-600 text-center mb-6"></p>
-            <div class="grid grid-cols-2 gap-3">
+            <div id="messageSuccessActions" class="grid grid-cols-2 gap-3">
                 <button id="addAnotherBtn" type="button" class="px-5 py-3 border border-gray-300 hover:bg-gray-50 rounded-lg font-medium">
                     Add Another
                 </button>
@@ -389,6 +389,7 @@
                     Dashboard
                 </a>
             </div>
+            <button id="messageCloseBtn" type="button" class="hidden w-full px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium">Close</button>
         </div>
     </div>
 
@@ -425,6 +426,8 @@
         const messageTitle = document.getElementById("messageTitle");
         const messageText = document.getElementById("messageText");
         const addAnotherBtn = document.getElementById("addAnotherBtn");
+        const messageSuccessActions = document.getElementById("messageSuccessActions");
+        const messageCloseBtn = document.getElementById("messageCloseBtn");
 
         let currentAdmin = null;
         const maxImageBytes = 5 * 1024 * 1024;
@@ -463,12 +466,12 @@
             if (!file) return true;
 
             if (!file.type.startsWith("image/")) {
-                alert("Please select a valid image file.");
+                showMessage("Invalid Image", "Please select a valid image file.", { tone: "amber" });
                 return false;
             }
 
             if (file.size > maxImageBytes) {
-                alert("Please choose an image smaller than 5 MB.");
+                showMessage("Image Too Large", "Please choose an image smaller than 5 MB.", { tone: "amber" });
                 return false;
             }
 
@@ -522,17 +525,40 @@
 
         removePhotoBtn.addEventListener("click", resetPhotoPreview);
 
+        function showMessage(title, text, { tone = "red", showSuccessActions = false, redirectTo = "" } = {}) {
+            const toneClasses = tone === "green"
+                ? ["bg-green-50", "text-green-600", "check"]
+                : tone === "amber"
+                    ? ["bg-amber-50", "text-amber-600", "triangle-alert"]
+                    : ["bg-red-50", "text-red-600", "circle-alert"];
+            messageIcon.className = `w-14 h-14 rounded-full ${toneClasses[0]} flex items-center justify-center mx-auto mb-4`;
+            messageIcon.innerHTML = `<i data-lucide="${toneClasses[2]}" class="w-7 h-7 ${toneClasses[1]}"></i>`;
+            messageTitle.textContent = title;
+            messageText.textContent = text;
+            messageSuccessActions.classList.toggle("hidden", !showSuccessActions);
+            messageCloseBtn.classList.toggle("hidden", showSuccessActions);
+            messageModal.dataset.redirectTo = redirectTo;
+            messageModal.classList.remove("hidden");
+            lucide.createIcons();
+        }
+
+        function closeMessage() {
+            const redirectTo = messageModal.dataset.redirectTo;
+            messageModal.classList.add("hidden");
+            messageModal.dataset.redirectTo = "";
+            if (redirectTo) window.location.replace(redirectTo);
+        }
+
         function showSuccessMessage(name, status) {
             const statusLabel = String(status || "available")
                 .replace("-", " ")
                 .replace(/\b\w/g, char => char.toUpperCase());
 
-            messageIcon.className = "w-14 h-14 rounded-full bg-green-50 flex items-center justify-center mx-auto mb-4";
-            messageIcon.innerHTML = '<i data-lucide="check" class="w-7 h-7 text-green-600"></i>';
-            messageTitle.textContent = "Animal Saved";
-            messageText.textContent = `${name} has been added to the animal records with status: ${statusLabel}.`;
-            messageModal.classList.remove("hidden");
-            lucide.createIcons();
+            showMessage(
+                "Animal Saved",
+                `${name} has been added to the animal records with status: ${statusLabel}.`,
+                { tone: "green", showSuccessActions: true }
+            );
         }
 
         logoutBtn.addEventListener("click", async () => {
@@ -546,12 +572,18 @@
             resetPhotoPreview();
             window.scrollTo({ top: 0, behavior: "smooth" });
         });
+        messageCloseBtn.addEventListener("click", closeMessage);
+        messageModal.addEventListener("click", (event) => {
+            if (event.target === messageModal && !messageCloseBtn.classList.contains("hidden")) {
+                closeMessage();
+            }
+        });
 
         addAnimalForm.addEventListener("submit", async (event) => {
             event.preventDefault();
 
             if (!currentAdmin) {
-                alert("Admin access is required.");
+                showMessage("Admin Access Required", "Sign in with an administrator account before adding an animal.");
                 return;
             }
 
@@ -563,7 +595,7 @@
             const weightKg = Number(valueOf("weightKg"));
 
             if (!animalName || !breed || !type || !status || !size || !weightKg) {
-                alert("Please complete all required fields.");
+                showMessage("Required Fields Missing", "Please complete all required fields.", { tone: "amber" });
                 return;
             }
 
@@ -575,7 +607,7 @@
             } catch (error) {
                 console.error("Photo upload error:", error);
                 setSaving(false);
-                alert("Unable to upload the animal photo. Please check Firebase Storage rules.");
+                showMessage("Photo Upload Failed", "Unable to upload the animal photo. Please check Firebase Storage permissions.");
                 return;
             }
 
@@ -625,6 +657,21 @@
                 displayAge: nullableValue("age"),
                 sex: nullableValue("gender"),
                 gender: nullableValue("gender"),
+                dateOfBirth: nullableValue("dateOfBirth"),
+                weight: weightKg,
+                colorMarkings: nullableValue("colorMarkings"),
+                bodyConditionScore: nullableValue("bodyConditionScore"),
+                healthStatus: nullableValue("healthStatus"),
+                vaccinationStatus: nullableValue("vaccinationStatus"),
+                medicalConditions: nullableValue("medicalConditions"),
+                allergies: nullableValue("allergies"),
+                medications: nullableValue("currentMedications"),
+                lastVetVisit: nullableValue("lastVetVisit"),
+                nextVetAppointment: nullableValue("nextVetAppointment"),
+                rescueDate: nullableValue("rescueDate"),
+                previousOwnerInfo: nullableValue("previousOwnerInfo"),
+                behaviorNotes: nullableValue("behaviorNotes"),
+                traumaCareNotes: nullableValue("traumaCareNotes"),
                 shortDescription: publicDescription,
                 description: publicDescription,
                 adoptionStatus: status,
@@ -653,7 +700,7 @@
             } catch (error) {
                 console.error("Add animal error:", error);
                 setSaving(false);
-                alert("Unable to save animal. Please check your Firestore rules and admin permissions.");
+                showMessage("Animal Not Saved", "Unable to save the animal. Please check Firestore permissions and try again.");
             }
         });
 
@@ -685,8 +732,7 @@
                 hideLoading();
             } catch (error) {
                 console.error("Admin access check error:", error);
-                alert("Unable to verify admin access. Check your Firestore rules.");
-                window.location.replace("../admin-login.html");
+                showMessage("Unable to Verify Access", "Unable to verify administrator access. Check Firestore permissions.", { redirectTo: "../admin-login.html" });
             }
         });
 

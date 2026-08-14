@@ -235,6 +235,23 @@
       return value || fallback;
     }
 
+    function formatBodyConditionScore(value) {
+      const labels = {
+        "1": "Severely Underweight",
+        "2": "Very Thin",
+        "3": "Thin",
+        "4": "Slightly Underweight",
+        "5": "Ideal",
+        "6": "Slightly Overweight",
+        "7": "Overweight",
+        "8": "Obese",
+        "9": "Severely Obese"
+      };
+      const score = String(value || "").trim();
+      if (!score) return "";
+      return labels[score] ? `${score}/9 — ${labels[score]}` : score;
+    }
+
     function escapeHtml(value) {
       return String(value ?? "")
         .replace(/&/g, "&amp;")
@@ -419,7 +436,7 @@
         const weight = getField(pet, ["weight", "weightKg"], "");
         const colorMarkings = getField(pet, ["colorMarkings", "color", "markings"], "");
         const bodyConditionScore = getField(pet, ["bodyConditionScore"], "");
-        const displayScore = bodyConditionScore ? `${bodyConditionScore}/9` : "";
+        const displayScore = formatBodyConditionScore(bodyConditionScore);
 
         const healthStatus = getField(pet, ["healthStatus", "currentHealthStatus"], "");
         const vaccinationStatus = getField(pet, ["vaccinationStatus"], "");
@@ -430,8 +447,9 @@
         const nextVetAppointment = formatDate(getField(pet, ["nextVetAppointment"], ""));
 
         const rescueDate = formatDate(getField(pet, ["rescueDate"], ""));
+        const previousOwnerInfo = getField(pet, ["previousOwnerInfo", "previousOwnerInformation"], "");
         const behaviorNotes = getField(pet, ["behaviorNotes"], "");
-        const specialCareNotes = getField(pet, ["specialCareNotes", "traumaSpecialCareNotes", "traumaOrSpecialCareNotes"], "");
+        const specialCareNotes = getField(pet, ["traumaCareNotes", "specialCareNotes", "traumaSpecialCareNotes", "traumaOrSpecialCareNotes"], "");
 
         const imageUrls = normalizeImageUrls(pet);
 
@@ -473,6 +491,7 @@
 
         const careDetails = document.getElementById("careDetails");
         addCareNote(careDetails, "Rescue Date", rescueDate);
+        addCareNote(careDetails, "Previous Owner / Background", previousOwnerInfo);
         addCareNote(careDetails, "Behavior Notes", behaviorNotes);
         addCareNote(careDetails, "Trauma or Special Care Notes", specialCareNotes);
         renderEmptyMessage(careDetails, "No rescue or care notes have been added yet.");

@@ -97,10 +97,20 @@ test("known admin stored-XSS sinks do not regress", async () => {
         new URL("../admin/dashboard.html", import.meta.url),
         "utf8"
     );
+    const addPet = await readFile(
+        new URL("../admin/add-pet.html", import.meta.url),
+        "utf8"
+    );
+    const petDetails = await readFile(
+        new URL("../admin/pet-details.html", import.meta.url),
+        "utf8"
+    );
 
     assertModuleScriptParses(applicationDetails);
     assertModuleScriptParses(scheduleVisit);
     assertModuleScriptParses(dashboard);
+    assertModuleScriptParses(addPet);
+    assertModuleScriptParses(petDetails);
 
     assert.match(applicationDetails, /from "\.\/safe-dom\.mjs"/);
     assert.doesNotMatch(applicationDetails, /(?:applicant|home|care|pet)Details\.innerHTML/);
