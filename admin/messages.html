@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Messages - HALAS Admin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-slate-50 text-gray-900 font-sans min-h-screen">
+    <nav class="sticky top-0 z-50 border-b border-gray-200 bg-white/95 backdrop-blur">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <a href="dashboard.html" class="font-bold text-2xl text-blue-600">
+                <span>HALAS</span>
+            </a>
+
+            <div class="hidden md:flex items-center gap-1">
+                <a href="dashboard.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Dashboard</a>
+                <a href="add-pet.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Add Animal</a>
+                <a href="schedule-visit.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Schedule Visit</a>
+                <a href="messages.html" aria-current="page" class="px-3 py-2 rounded-lg bg-blue-50 text-blue-700 font-semibold">Messages</a>
+                <button id="logoutBtn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>Log Out
+                </button>
+            </div>
+            <button id="mobileLogoutBtn" type="button" class="hidden" aria-hidden="true" tabindex="-1">Log Out</button>
+        </div>
+    </nav>
+
+    <div id="loadingOverlay" class="fixed inset-0 bg-white z-[120] flex items-center justify-center px-4">
+        <div class="text-center">
+            <div class="w-12 h-12 border-4 border-blue-100 border-t-blue-600 rounded-full animate-spin mx-auto mb-4"></div>
+            <h2 class="text-xl font-bold text-gray-900">Loading messages...</h2>
+            <p class="text-gray-500 text-sm mt-2">Checking admin access and loading adopter conversations.</p>
+        </div>
+    </div>
+
+    <main class="py-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <section class="mb-6">
+                <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-6">
+                    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+                        <div class="flex items-start gap-4">
+                            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
+                                <i data-lucide="messages-square" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-500 font-medium">Adopter support</p>
+                                <h1 class="text-3xl font-bold text-gray-900">Messages</h1>
+                                <p class="text-gray-500 mt-1">Review questions and keep applicants informed throughout the adoption workflow.</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3 rounded-xl bg-slate-50 border border-gray-200 px-3 py-2 self-start lg:self-center">
+                            <div id="adminAvatar" class="w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-sm font-bold">A</div>
+                            <div class="min-w-0">
+                                <p id="adminName" class="text-sm font-semibold text-gray-900 leading-tight">Admin</p>
+                                <p id="adminEmail" class="text-xs text-gray-500 truncate max-w-[190px]">Shelter Admin</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-5 flex flex-col sm:flex-row sm:items-center gap-3">
+                        <div class="relative flex-1">
+                            <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3.5 top-3"></i>
+                            <input id="searchInput" type="search" placeholder="Search applicant, pet, subject, or application..." class="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div class="inline-flex items-center gap-2 text-sm text-gray-600 whitespace-nowrap">
+                            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                            <span id="needsReplyCount" class="font-semibold text-gray-900">0</span>
+                            awaiting reply
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div class="grid lg:grid-cols-[320px_minmax(0,1fr)] min-h-[660px] lg:h-[calc(100vh-220px)] lg:min-h-[620px]">
+                    <aside class="border-b lg:border-b-0 lg:border-r border-gray-200 flex flex-col min-h-[320px] max-h-[420px] lg:max-h-none">
+                        <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between gap-3 bg-gray-50/70">
+                            <div class="flex items-center gap-2">
+                                <h2 class="font-bold text-gray-900">Adopter conversations</h2>
+                                <span id="messageCount" class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">0</span>
+                            </div>
+                            <i data-lucide="inbox" class="w-4 h-4 text-gray-400"></i>
+                        </div>
+                        <div id="inboxList" class="overflow-y-auto divide-y divide-gray-100 flex-1">
+                            <div class="p-4 text-sm text-gray-500">Loading conversations...</div>
+                        </div>
+                    </aside>
+
+                    <section id="conversationPanel" class="min-w-0 min-h-[620px] lg:min-h-0 flex flex-col bg-white">
+                        <div class="flex-1 flex items-center justify-center p-8 text-center">
+                            <div class="max-w-sm">
+                                <div class="w-12 h-12 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-center mx-auto mb-4">
+                                    <i data-lucide="message-square-text" class="w-5 h-5 text-gray-400"></i>
+                                </div>
+                                <h2 class="text-lg font-bold text-gray-900">Select an adopter</h2>
+                                <p class="text-sm text-gray-500 mt-1">Choose a conversation to review its history and send a reply.</p>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <div id="messageModal" class="hidden fixed inset-0 bg-black/40 z-[130] flex items-center justify-center px-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 text-center">
+            <div id="messageIconWrap" class="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-4">
+                <i id="messageIcon" data-lucide="alert-circle" class="w-7 h-7 text-red-600"></i>
+            </div>
+            <h2 id="messageTitle" class="text-2xl font-bold text-gray-900 mb-2">Something went wrong</h2>
+            <p id="messageText" class="text-gray-600 mb-6">Please try again.</p>
+            <button id="messageCloseBtn" type="button" class="w-full px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl transition-colors">OK</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js";
+        import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js";
+        import {
+            getFirestore,
+            addDoc,
+            collection,
+            doc,
+            getDoc,
+            onSnapshot,
+            query,
+            serverTimestamp
+        } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
+        import { firebaseConfig } from "../firebase-config.js";
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const loadingOverlay = document.getElementById("loadingOverlay");
+        const logoutBtn = document.getElementById("logoutBtn");
+        const mobileLogoutBtn = document.getElementById("mobileLogoutBtn");
+        const inboxList = document.getElementById("inboxList");
+        const conversationPanel = document.getElementById("conversationPanel");
+        const searchInput = document.getElementById("searchInput");
+        const messageCount = document.getElementById("messageCount");
+        const needsReplyCount = document.getElementById("needsReplyCount");
+        const adminAvatar = document.getElementById("adminAvatar");
+        const adminName = document.getElementById("adminName");
+        const adminEmail = document.getElementById("adminEmail");
+        const messageModal = document.getElementById("messageModal");
+        const messageTitle = document.getElementById("messageTitle");
+        const messageText = document.getElementById("messageText");
+        const messageCloseBtn = document.getElementById("messageCloseBtn");
+
+        let currentAdmin = null;
+        let messages = [];
+        let selectedConversationId = "";
+        let unsubscribeMessages = null;
+        const replyDrafts = new Map();
+
+        function hideLoading() {
+            loadingOverlay.classList.add("hidden");
+        }
+
+        function escapeHtml(value) {
+            return String(value || "")
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll('"', "&quot;")
+                .replaceAll("'", "&#039;");
+        }
+
+        function timestampMillis(value) {
+            if (!value) return 0;
+            if (value.toDate) return value.toDate().getTime();
+            const parsed = new Date(value);
+            return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
+        }
+
+        function toDate(value) {
+            if (!value) return null;
+            const date = value.toDate ? value.toDate() : new Date(value);
+            return Number.isNaN(date.getTime()) ? null : date;
+        }
+
+        function formatTime(value) {
+            const date = toDate(value);
+            if (!date) return "Just now";
+            return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        }
+
+        function formatDate(value) {
+            const date = toDate(value);
+            if (!date) return "Today";
+            return date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+        }
+
+        function shortDate(value) {
+            const date = toDate(value);
+            if (!date) return "Now";
+            const today = new Date();
+            const yesterday = new Date();
+            yesterday.setDate(today.getDate() - 1);
+            if (date.toDateString() === today.toDateString()) return formatTime(value);
+            if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+            return date.toLocaleDateString([], { month: "short", day: "numeric" });
+        }
+
+        function formatSentAt(value) {
+            const date = toDate(value);
+            if (!date) return "Sending...";
+            const today = new Date();
+            const yesterday = new Date();
+            yesterday.setDate(today.getDate() - 1);
+            const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+            if (date.toDateString() === today.toDateString()) return `Today at ${time}`;
+            if (date.toDateString() === yesterday.toDateString()) return `Yesterday at ${time}`;
+            return `${date.toLocaleDateString([], { month: "short", day: "numeric" })} at ${time}`;
+        }
+
+        function dateKey(value) {
+            const date = toDate(value);
+            return date ? date.toDateString() : "pending";
+        }
+
+        function initials(value) {
+            return String(value || "A")
+                .split(/\s+|@/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => part[0]?.toUpperCase())
+                .join("") || "A";
+        }
+
+        function looksLikeEmail(value) {
+            return String(value || "").includes("@");
+        }
+
+        function rawSenderName(item) {
+            return item.applicantName || item.adopterName || item.fullName || item.senderName || item.name || "";
+        }
+
+        function buildNameLookup() {
+            const lookup = new Map();
+
+            messages.forEach((item) => {
+                const keys = [item.userId, item.email].filter(Boolean);
+                const candidate = String(rawSenderName(item) || "").trim();
+                if (candidate && !looksLikeEmail(candidate)) {
+                    keys.forEach((key) => lookup.set(key, candidate));
+                }
+            });
+
+            return lookup;
+        }
+
+        function senderName(item, nameLookup = new Map()) {
+            return nameLookup.get(item.userId) || nameLookup.get(item.email) || rawSenderName(item) || item.email || "Adopter";
+        }
+
+        function latestPreview(item) {
+            return item.latestText || item.reply || item.message || "No message content.";
+        }
+
+        function messageUserKey(item) {
+            return item.applicationId || item.userId || item.email || item.id;
+        }
+
+        function messageSenderRole(item) {
+            const role = item.senderRole || item.role;
+            return role === "admin" ? "admin" : "user";
+        }
+
+        function buildConversations() {
+            const groups = new Map();
+            const nameLookup = buildNameLookup();
+
+            messages.forEach((item) => {
+                const key = messageUserKey(item);
+                const resolvedName = senderName(item, nameLookup);
+                if (!groups.has(key)) {
+                    groups.set(key, {
+                        id: key,
+                        userId: item.userId || "",
+                        email: item.email || "",
+                        name: resolvedName,
+                        subject: item.petName ? `${item.petName} application` : item.subject || "Conversation",
+                        applicationId: item.applicationId || "",
+                        applicationStatus: item.applicationStatus || "",
+                        petId: item.petId || "",
+                        petName: item.petName || "",
+                        latestAt: item.updatedAt || item.createdAt,
+                        latestText: "",
+                        items: []
+                    });
+                }
+
+                const group = groups.get(key);
+                if (!group.userId && item.userId) group.userId = item.userId;
+                if (!group.email && item.email) group.email = item.email;
+                if (looksLikeEmail(group.name) && !looksLikeEmail(resolvedName)) group.name = resolvedName;
+                if (!group.applicationId && item.applicationId) group.applicationId = item.applicationId;
+                if (!group.applicationStatus && item.applicationStatus) group.applicationStatus = item.applicationStatus;
+                if (!group.petId && item.petId) group.petId = item.petId;
+                if (!group.petName && item.petName) group.petName = item.petName;
+                if (item.subject && group.subject === "Conversation") group.subject = item.subject;
+                if (item.petName && !group.subject.includes(item.petName)) group.subject = `${item.petName} application`;
+
+                const createdAt = item.createdAt || item.updatedAt;
+                group.items.push({
+                    id: item.id,
+                    role: messageSenderRole(item),
+                    text: item.message || "",
+                    createdAt,
+                    subject: item.subject || group.subject
+                });
+
+                if (item.reply) {
+                    group.items.push({
+                        id: `${item.id}-reply`,
+                        role: "admin",
+                        text: item.reply,
+                        createdAt: item.repliedAt || item.updatedAt || createdAt,
+                        subject: item.subject || group.subject
+                    });
+                }
+            });
+
+            return Array.from(groups.values()).map((group) => {
+                group.items = group.items
+                    .filter((item) => item.text)
+                    .sort((a, b) => timestampMillis(a.createdAt) - timestampMillis(b.createdAt));
+
+                const latest = group.items[group.items.length - 1];
+                if (latest) {
+                    group.latestAt = latest.createdAt;
+                    group.latestText = latest.text;
+                    group.needsReply = latest.role !== "admin";
+                }
+
+                return group;
+            }).sort((a, b) => timestampMillis(b.latestAt) - timestampMillis(a.latestAt));
+        }
+
+        function filteredConversations() {
+            const searchTerm = searchInput.value.trim().toLowerCase();
+
+            return buildConversations().filter((item) => {
+                const haystack = [
+                    item.subject,
+                    item.latestText,
+                    item.email,
+                    item.name,
+                    item.petName,
+                    item.applicationStatus,
+                    item.applicationId
+                ].filter(Boolean).join(" ").toLowerCase();
+
+                return !searchTerm || haystack.includes(searchTerm);
+            });
+        }
+
+        function showMessage(title, text) {
+            messageTitle.textContent = title;
+            messageText.textContent = text;
+            messageModal.classList.remove("hidden");
+            lucide.createIcons();
+        }
+
+        function renderEmptyConversation() {
+            conversationPanel.innerHTML = `
+                <div class="flex-1 flex items-center justify-center p-8 text-center">
+                    <div class="max-w-sm">
+                        <div class="w-12 h-12 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-center mx-auto mb-4">
+                            <i data-lucide="message-square-text" class="w-5 h-5 text-gray-400"></i>
+                        </div>
+                        <h2 class="text-lg font-bold text-gray-900">No conversation selected</h2>
+                        <p class="text-sm text-gray-500 mt-1">Choose an adopter from the list to review the conversation and reply.</p>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        function renderInbox() {
+            const items = filteredConversations();
+            messageCount.textContent = items.length;
+            needsReplyCount.textContent = buildConversations().filter((item) => item.needsReply).length;
+
+            if (!items.length) {
+                inboxList.innerHTML = `
+                    <div class="p-6 text-center">
+                        <i data-lucide="inbox" class="w-8 h-8 text-gray-300 mx-auto mb-3"></i>
+                        <p class="text-sm font-semibold text-gray-900">No conversations found</p>
+                        <p class="text-xs text-gray-500 mt-1">Try a different search.</p>
+                    </div>
+                `;
+                selectedConversationId = "";
+                renderEmptyConversation();
+                lucide.createIcons();
+                return;
+            }
+
+            if (!items.some((item) => item.id === selectedConversationId)) {
+                selectedConversationId = items[0].id;
+            }
+
+            inboxList.innerHTML = items.map((item) => {
+                const selected = item.id === selectedConversationId;
+                return `
+                    <button type="button" data-conversation-id="${escapeHtml(item.id)}" class="message-row w-full text-left px-3 py-3 transition-colors border-l-4 ${selected ? "border-l-blue-600 bg-blue-50/70" : "border-l-transparent bg-white hover:bg-gray-50"}">
+                        <div class="flex gap-3">
+                            <div class="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-sm font-bold flex-shrink-0">
+                                ${escapeHtml(initials(item.name))}
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="text-sm font-semibold text-gray-900 truncate">${escapeHtml(item.name)}</p>
+                                    <span class="text-[11px] text-gray-500 flex-shrink-0">${escapeHtml(shortDate(item.latestAt))}</span>
+                                </div>
+                                <p class="text-xs text-blue-700 font-medium truncate mt-0.5">${escapeHtml(item.subject || "Message")}</p>
+                                <div class="flex items-center gap-2 mt-1">
+                                    ${item.needsReply ? `<span class="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" aria-label="Awaiting reply"></span>` : ""}
+                                    <p class="text-xs text-gray-500 truncate flex-1">${escapeHtml(latestPreview(item))}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </button>
+                `;
+            }).join("");
+
+            inboxList.querySelectorAll(".message-row").forEach((button) => {
+                button.addEventListener("click", () => {
+                    selectedConversationId = button.dataset.conversationId;
+                    renderInbox();
+                    if (window.innerWidth < 1024) {
+                        conversationPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }
+                });
+            });
+
+            renderConversation();
+            lucide.createIcons();
+        }
+
+        function renderConversation() {
+            const item = buildConversations().find((conversation) => conversation.id === selectedConversationId);
+            if (!item) {
+                renderEmptyConversation();
+                return;
+            }
+
+            const name = item.name;
+            const subject = item.subject || "Message";
+            const createdAt = item.items[0]?.createdAt || item.latestAt;
+            const applicationLink = item.applicationId ? `application-details.html?id=${encodeURIComponent(item.applicationId)}` : "";
+            const bubbles = [];
+            let previousDateKey = "";
+
+            item.items.forEach((entry) => {
+                const currentDateKey = dateKey(entry.createdAt);
+                if (currentDateKey !== previousDateKey) {
+                    bubbles.push(`
+                        <div class="flex justify-center">
+                            <span class="px-3 py-1 rounded-full bg-white border border-gray-200 text-[11px] font-medium text-gray-500">${escapeHtml(formatDate(entry.createdAt))}</span>
+                        </div>
+                    `);
+                    previousDateKey = currentDateKey;
+                }
+
+                const isAdmin = entry.role === "admin";
+                bubbles.push(isAdmin ? `
+                    <div class="flex items-end gap-2 justify-end">
+                        <div class="max-w-[84%] sm:max-w-[72%] rounded-xl rounded-br-sm bg-blue-50 border border-blue-100 px-4 py-3">
+                            <p class="text-[11px] font-semibold text-blue-700 mb-1">Shelter reply</p>
+                            <p class="text-sm text-gray-800 whitespace-pre-wrap">${escapeHtml(entry.text)}</p>
+                            <p class="text-[11px] text-blue-600 mt-2 text-right">${escapeHtml(formatSentAt(entry.createdAt))}</p>
+                        </div>
+                        <div class="hidden sm:flex w-8 h-8 rounded-full bg-blue-600 text-white items-center justify-center text-xs font-bold flex-shrink-0">
+                            ${escapeHtml(initials(currentAdmin?.email || "Admin"))}
+                        </div>
+                    </div>
+                ` : `
+                    <div class="flex items-end gap-2">
+                        <div class="hidden sm:flex w-8 h-8 rounded-full bg-gray-100 text-gray-600 items-center justify-center text-xs font-bold flex-shrink-0">
+                            ${escapeHtml(initials(name))}
+                        </div>
+                        <div class="max-w-[84%] sm:max-w-[72%] rounded-xl rounded-bl-sm bg-white border border-gray-200 px-4 py-3">
+                            <p class="text-[11px] font-semibold text-gray-500 mb-1">${escapeHtml(name)}</p>
+                            <p class="text-sm text-gray-800 whitespace-pre-wrap">${escapeHtml(entry.text)}</p>
+                            <p class="text-[11px] text-gray-400 mt-2">${escapeHtml(formatSentAt(entry.createdAt))}</p>
+                        </div>
+                    </div>
+                `);
+            });
+
+            conversationPanel.innerHTML = `
+                <div class="border-b border-gray-200 px-4 sm:px-5 py-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-11 h-11 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-sm font-bold flex-shrink-0">
+                                ${escapeHtml(initials(name))}
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h2 class="font-bold text-gray-900 truncate">${escapeHtml(name)}</h2>
+                                    ${item.needsReply ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>Awaiting reply</span>` : ""}
+                                </div>
+                                <p class="text-xs text-gray-500 truncate mt-0.5">${escapeHtml(item.email || "No email provided")} <span class="text-gray-300 mx-1">•</span> ${escapeHtml(subject)}</p>
+                                ${item.applicationId ? `<p class="text-xs text-indigo-700 font-medium truncate mt-1">${escapeHtml(item.petName || "Linked application")} · ${escapeHtml(item.applicationStatus || "Status not set")}</p>` : ""}
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3 sm:flex-shrink-0">
+                            <p class="text-xs text-gray-500">Started ${escapeHtml(formatDate(createdAt))}</p>
+                            ${applicationLink ? `<a href="${applicationLink}" class="inline-flex items-center gap-1.5 px-3 py-2 border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-lg"><i data-lucide="external-link" class="w-3.5 h-3.5"></i> Application</a>` : ""}
+                        </div>
+                    </div>
+                </div>
+
+                <div id="conversationMessages" class="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50/60">
+                    <div class="space-y-4">${bubbles.join("")}</div>
+                </div>
+
+                <div class="border-t border-gray-200 p-4 bg-white">
+                    <form id="replyForm" class="space-y-2">
+                        <label for="replyInput" class="block text-xs font-semibold text-gray-700">Reply to ${escapeHtml(name)}</label>
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <textarea id="replyInput" rows="2" maxlength="2000" class="min-h-[48px] flex-1 resize-none px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Write a clear update for the adopter...">${escapeHtml(replyDrafts.get(item.id) || "")}</textarea>
+                            <button id="sendReplyBtn" type="submit" class="inline-flex items-center justify-center gap-2 self-stretch sm:self-end px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold">
+                                <i data-lucide="send" class="w-4 h-4"></i>
+                                Send reply
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            `;
+
+            const replyInput = document.getElementById("replyInput");
+            const conversationMessages = document.getElementById("conversationMessages");
+            replyInput.addEventListener("input", () => replyDrafts.set(item.id, replyInput.value));
+            document.getElementById("replyForm").addEventListener("submit", (event) => replyToConversation(event, item.id));
+            conversationMessages.scrollTop = conversationMessages.scrollHeight;
+            lucide.createIcons();
+        }
+
+        function renderMessages() {
+            renderInbox();
+        }
+
+        function subscribeMessages() {
+            if (unsubscribeMessages) unsubscribeMessages();
+
+            unsubscribeMessages = onSnapshot(query(collection(db, "messages")), (snapshot) => {
+                messages = snapshot.docs.map((docSnap) => ({
+                    id: docSnap.id,
+                    ...docSnap.data()
+                })).sort((a, b) => timestampMillis(b.updatedAt || b.createdAt) - timestampMillis(a.updatedAt || a.createdAt));
+                renderMessages();
+                hideLoading();
+            }, (error) => {
+                console.error("Admin messages load error:", error);
+                showMessage("Unable to Load Messages", "Check Firestore rules, then return to the dashboard.");
+                hideLoading();
+            });
+        }
+
+        async function replyToConversation(event, conversationId) {
+            event.preventDefault();
+            const record = buildConversations().find((item) => item.id === conversationId);
+            const replyInput = document.getElementById("replyInput");
+            const reply = replyInput.value.trim();
+
+            if (!record || !reply) return;
+
+            try {
+                const messageRecord = {
+                    userId: record.userId,
+                    email: record.email || "",
+                    subject: record.subject || "Conversation",
+                    message: reply,
+                    senderRole: "admin",
+                    senderId: currentAdmin.uid,
+                    senderName: currentAdmin.displayName || currentAdmin.email || "Admin",
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                };
+
+                if (record.applicationId) {
+                    Object.assign(messageRecord, {
+                        applicationId: record.applicationId,
+                        applicationStatus: record.applicationStatus || "",
+                        petId: record.petId || "",
+                        petName: record.petName || "",
+                        applicantName: record.name || "",
+                        applicantEmail: record.email || ""
+                    });
+                }
+
+                await addDoc(collection(db, "messages"), messageRecord);
+                replyDrafts.set(conversationId, "");
+
+                if (record.userId) {
+                    await addDoc(collection(db, "notifications"), {
+                        userId: record.userId,
+                        title: "Shelter Message",
+                        message: `The shelter sent you a message about ${record.subject || "your conversation"}.`,
+                        type: "message",
+                        status: "unread",
+                        applicationId: record.applicationId || "",
+                        petId: record.petId || "",
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp()
+                    });
+                }
+
+            } catch (error) {
+                console.error("Reply error:", error);
+                showMessage("Unable to Send Reply", "Check Firestore rules and try again.");
+            }
+        }
+
+        async function handleLogout() {
+            await signOut(auth);
+            window.location.replace("../admin-login.html");
+        }
+
+        logoutBtn.addEventListener("click", handleLogout);
+        mobileLogoutBtn.addEventListener("click", handleLogout);
+        searchInput.addEventListener("input", renderMessages);
+        messageCloseBtn.addEventListener("click", () => messageModal.classList.add("hidden"));
+        messageModal.addEventListener("click", (event) => {
+            if (event.target === messageModal) messageModal.classList.add("hidden");
+        });
+
+        onAuthStateChanged(auth, async (user) => {
+            if (!user) {
+                if (unsubscribeMessages) unsubscribeMessages();
+                window.location.replace("../admin-login.html");
+                return;
+            }
+
+            try {
+                const userSnap = await getDoc(doc(db, "users", user.uid));
+                const role = userSnap.exists() ? String(userSnap.data().role || "user").toLowerCase() : "user";
+
+                if (role !== "admin") {
+                    window.location.replace("../user/dashboard.html");
+                    return;
+                }
+
+                currentAdmin = user;
+                adminEmail.textContent = user.email || "Shelter Admin";
+                adminAvatar.textContent = initials(user.email || "Admin");
+                adminName.textContent = user.displayName || "Admin";
+                subscribeMessages();
+            } catch (error) {
+                console.error("Admin messages load error:", error);
+                showMessage("Unable to Load Messages", "Check Firestore rules, then return to the dashboard.");
+                hideLoading();
+                lucide.createIcons();
+            }
+        });
+
+        lucide.createIcons();
+    </script>
+    <script type="module" src="../protected-page.mjs"></script>
+    <script src="../mobile-nav.js"></script>
+</body>
+</html>
+
+
