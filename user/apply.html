@@ -92,7 +92,7 @@
                                     <option value="">Select home type</option>
                                     <option value="House">House</option>
                                     <option value="Apartment">Apartment</option>
-                                    <option value="Condo">Condo</option>
+                                    <option value="Condominium">Condominium</option>
                                     <option value="Dormitory">Dormitory</option>
                                     <option value="Other">Other</option>
                                 </select>
@@ -101,8 +101,8 @@
                                 <label for="ownership" class="block text-sm font-medium text-gray-700">Housing Status</label>
                                 <select id="ownership" name="ownership" required class="mt-1 px-4 py-2 w-full border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
                                     <option value="">Select status</option>
-                                    <option value="Own">Own</option>
-                                    <option value="Rent">Rent</option>
+                                    <option value="Owned">Owned</option>
+                                    <option value="Rented">Rented</option>
                                     <option value="Living with family">Living with family</option>
                                     <option value="Other">Other</option>
                                 </select>
@@ -129,7 +129,7 @@
                                 <i data-lucide="heart-handshake" class="w-5 h-5"></i>
                             </div>
                             <div>
-                                <h2 class="text-xl font-bold text-gray-900">Care Plan</h2>
+                                <h2 class="text-xl font-bold text-gray-900">Adoption Motivation and Daily Care</h2>
                                 <p class="text-sm text-gray-500">Share how you plan to support this pet long term.</p>
                             </div>
                         </div>
@@ -163,108 +163,9 @@
                                 <textarea id="adoptionReason" name="adoptionReason" rows="5" required class="mt-1 px-4 py-2 w-full border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
                             </div>
                             <div>
-                                <label for="carePlan" class="block text-sm font-medium text-gray-700">Care and Adjustment Plan</label>
-                                <textarea id="carePlan" name="carePlan" rows="5" required class="mt-1 px-4 py-2 w-full border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Food, exercise, vet care, training, and how you will help the pet settle in."></textarea>
-                            </div>
-                        </div>
-                    </section>
-
-                    <section class="bg-white border border-gray-200 rounded-xl shadow-sm p-6">
-                        <div class="flex items-center gap-3 mb-5">
-                            <div class="w-10 h-10 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
-                                <i data-lucide="calendar-clock" class="w-5 h-5"></i>
-                            </div>
-                            <div>
-                                <h2 class="text-xl font-bold text-gray-900">Visit Availability</h2>
-                                <p class="text-sm text-gray-500">Tell the shelter when you are usually available for a visit or interview.</p>
-                            </div>
-                        </div>
-
-                        <div class="space-y-5">
-                            <div>
-                                <p class="block text-sm font-medium text-gray-700 mb-2">Preferred Visit Days</p>
-                                <div id="preferredVisitDays" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                                    <label class="visit-option flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 cursor-pointer hover:border-blue-300">
-                                        <input type="checkbox" value="Monday" class="visit-checkbox h-4 w-4 text-blue-600 focus:ring-blue-500">
-                                        <span class="font-medium text-gray-800">Monday</span>
-                                    </label>
-                                    <label class="visit-option flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 cursor-pointer hover:border-blue-300">
-                                        <input type="checkbox" value="Tuesday" class="visit-checkbox h-4 w-4 text-blue-600 focus:ring-blue-500">
-                                        <span class="font-medium text-gray-800">Tuesday</span>
-                                    </label>
-                                    <label class="visit-option flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 cursor-pointer hover:border-blue-300">
-                                        <input type="checkbox" value="Wednesday" class="visit-checkbox h-4 w-4 text-blue-600 focus:ring-blue-500">
-                                        <span class="font-medium text-gray-800">Wednesday</span>
-                                    </label>
-                                    <label class="visit-option flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 cursor-pointer hover:border-blue-300">
-                                        <input type="checkbox" value="Thursday" class="visit-checkbox h-4 w-4 text-blue-600 focus:ring-blue-500">
-                                        <span class="font-medium text-gray-800">Thursday</span>
-                                    </label>
-                                    <label class="visit-option flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 cursor-pointer hover:border-blue-300">
-                                        <input type="checkbox" value="Friday" class="visit-checkbox h-4 w-4 text-blue-600 focus:ring-blue-500">
-                                        <span class="font-medium text-gray-800">Friday</span>
-                                    </label>
-                                    <label class="visit-option flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 cursor-pointer hover:border-blue-300">
-                                        <input type="checkbox" value="Saturday" class="visit-checkbox h-4 w-4 text-blue-600 focus:ring-blue-500">
-                                        <span class="font-medium text-gray-800">Saturday</span>
-                                    </label>
-                                    <label class="visit-option flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 cursor-pointer hover:border-blue-300">
-                                        <input type="checkbox" value="Sunday" class="visit-checkbox h-4 w-4 text-blue-600 focus:ring-blue-500">
-                                        <span class="font-medium text-gray-800">Sunday</span>
-                                    </label>
-                                </div>
-                            </div>
-
-                            <div>
-                                <p class="block text-sm font-medium text-gray-700 mb-2">Preferred Time of Day</p>
-                                <div id="preferredVisitTimes" class="grid sm:grid-cols-2 gap-3">
-                                    <label class="visit-option flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-4 cursor-pointer hover:border-blue-300">
-                                        <input type="checkbox" value="Morning" class="visit-checkbox mt-1 h-4 w-4 text-blue-600 focus:ring-blue-500">
-                                        <span>
-                                            <span class="block font-semibold text-gray-900">Morning</span>
-                                            <span class="block text-xs text-gray-500">9:00 AM - 12:00 PM</span>
-                                        </span>
-                                    </label>
-                                    <label class="visit-option flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-4 cursor-pointer hover:border-blue-300">
-                                        <input type="checkbox" value="Midday" class="visit-checkbox mt-1 h-4 w-4 text-blue-600 focus:ring-blue-500">
-                                        <span>
-                                            <span class="block font-semibold text-gray-900">Midday</span>
-                                            <span class="block text-xs text-gray-500">12:00 PM - 2:00 PM</span>
-                                        </span>
-                                    </label>
-                                    <label class="visit-option flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-4 cursor-pointer hover:border-blue-300">
-                                        <input type="checkbox" value="Afternoon" class="visit-checkbox mt-1 h-4 w-4 text-blue-600 focus:ring-blue-500">
-                                        <span>
-                                            <span class="block font-semibold text-gray-900">Afternoon</span>
-                                            <span class="block text-xs text-gray-500">2:00 PM - 5:00 PM</span>
-                                        </span>
-                                    </label>
-                                    <label class="visit-option flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-4 cursor-pointer hover:border-blue-300">
-                                        <input type="checkbox" value="Evening" class="visit-checkbox mt-1 h-4 w-4 text-blue-600 focus:ring-blue-500">
-                                        <span>
-                                            <span class="block font-semibold text-gray-900">Evening</span>
-                                            <span class="block text-xs text-gray-500">After 5:00 PM</span>
-                                        </span>
-                                    </label>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="grid sm:grid-cols-2 gap-5 mt-5">
-                            <div>
-                                <label for="unavailableDatePicker" class="block text-sm font-medium text-gray-700">Unavailable Dates</label>
-                                <div class="mt-1 flex gap-2">
-                                    <input id="unavailableDatePicker" type="date" class="px-4 py-2 w-full border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                    <button id="addUnavailableDateBtn" type="button" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium">Add</button>
-                                </div>
-                                <div id="unavailableDatesList" class="mt-3 flex flex-wrap gap-2">
-                                    <span class="text-sm text-gray-500">No unavailable dates added.</span>
-                                </div>
-                                <textarea id="unavailableVisitDates" name="unavailableVisitDates" class="hidden"></textarea>
-                            </div>
-                            <div>
-                                <label for="visitAvailabilityNotes" class="block text-sm font-medium text-gray-700">Availability Notes</label>
-                                <textarea id="visitAvailabilityNotes" name="visitAvailabilityNotes" rows="4" class="mt-1 px-4 py-2 w-full border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Example: I am available after 2 PM on weekdays."></textarea>
+                                <label for="carePlan" class="block text-sm font-medium text-gray-700">Daily Pet Care</label>
+                                <p class="mt-1 text-xs text-gray-500">Briefly describe feeding, exercise, supervision, and who will care for the pet when you are away.</p>
+                                <textarea id="carePlan" name="carePlan" rows="4" maxlength="1000" required class="mt-2 px-4 py-2 w-full border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="A short description of the pet's daily care routine."></textarea>
                             </div>
                         </div>
                     </section>
@@ -392,17 +293,12 @@
         const confirmSubmitBtn = document.getElementById("confirmSubmitBtn");
         const backToPetLink = document.getElementById("backToPetLink");
         const cancelLink = document.getElementById("cancelLink");
-        const unavailableDatePicker = document.getElementById("unavailableDatePicker");
-        const addUnavailableDateBtn = document.getElementById("addUnavailableDateBtn");
-        const unavailableDatesList = document.getElementById("unavailableDatesList");
-        const unavailableVisitDates = document.getElementById("unavailableVisitDates");
 
         let currentUser = null;
         let currentProfile = {};
         let currentPet = null;
         let redirectAfterMessage = null;
         let confirmResolver = null;
-        let unavailableDates = [];
         let applicationBlocked = false;
 
         if (petId) {
@@ -411,24 +307,8 @@
             cancelLink.href = detailsUrl;
         }
 
-        const today = new Date();
-        unavailableDatePicker.min = [
-            today.getFullYear(),
-            String(today.getMonth() + 1).padStart(2, "0"),
-            String(today.getDate()).padStart(2, "0")
-        ].join("-");
-
         function inputValue(id) {
             return document.getElementById(id).value.trim();
-        }
-
-        function selectedValues(id) {
-            const element = document.getElementById(id);
-            if (!element) return [];
-            if (element.selectedOptions) {
-                return Array.from(element.selectedOptions).map((option) => option.value);
-            }
-            return Array.from(element.querySelectorAll("input[type='checkbox']:checked")).map((input) => input.value);
         }
 
         function setInputValue(id, value) {
@@ -542,51 +422,13 @@
             }
         }
 
-        function updateVisitOptionStyles() {
-            document.querySelectorAll(".visit-option").forEach((label) => {
-                const input = label.querySelector("input[type='checkbox']");
-                const checked = input?.checked;
-                label.classList.toggle("border-blue-500", checked);
-                label.classList.toggle("bg-blue-50", checked);
-                label.classList.toggle("ring-2", checked);
-                label.classList.toggle("ring-blue-100", checked);
-            });
-        }
-
-        function formatDateForList(value) {
-            const date = new Date(`${value}T00:00`);
-            if (Number.isNaN(date.getTime())) return value;
-            return date.toLocaleDateString([], {
-                year: "numeric",
-                month: "short",
-                day: "numeric"
-            });
-        }
-
-        function renderUnavailableDates() {
-            unavailableVisitDates.value = unavailableDates.join("\n");
-
-            if (!unavailableDates.length) {
-                unavailableDatesList.innerHTML = `<span class="text-sm text-gray-500">No unavailable dates added.</span>`;
-                return;
-            }
-
-            unavailableDatesList.innerHTML = unavailableDates.map((date) => `
-                <button type="button" data-date="${date}" class="remove-unavailable-date inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100 text-sm font-medium">
-                    ${formatDateForList(date)}
-                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                </button>
-            `).join("");
-            lucide.createIcons();
-        }
-
         function fillProfile(data, user) {
             setInputValue("fullName", formatFullName(data, user.email));
             setInputValue("email", data.email || user.email);
             setInputValue("contactNumber", data.contactNumber);
             setInputValue("address", data.address || data.completeAddress);
-            setInputValue("homeType", data.homeType);
-            setInputValue("ownership", data.ownership);
+            setInputValue("homeType", data.homeType === "Condo" ? "Condominium" : data.homeType);
+            setInputValue("ownership", data.ownership === "Own" ? "Owned" : data.ownership === "Rent" ? "Rented" : data.ownership);
             setInputValue("currentPets", data.currentPets);
             setInputValue("children", data.children);
             setInputValue("householdNotes", data.householdNotes);
@@ -682,11 +524,7 @@
                 petExperience: inputValue("petExperience"),
                 dailySchedule: inputValue("dailySchedule"),
                 adoptionReason: inputValue("adoptionReason"),
-                carePlan: inputValue("carePlan"),
-                preferredVisitDays: selectedValues("preferredVisitDays"),
-                preferredVisitTimes: selectedValues("preferredVisitTimes"),
-                unavailableVisitDates: inputValue("unavailableVisitDates"),
-                visitAvailabilityNotes: inputValue("visitAvailabilityNotes")
+                carePlan: inputValue("carePlan")
             };
         }
 
@@ -719,38 +557,6 @@
             if (event.target === confirmModal) closeConfirm(false);
         });
 
-        document.querySelectorAll(".visit-checkbox").forEach((input) => {
-            input.addEventListener("change", updateVisitOptionStyles);
-        });
-
-        addUnavailableDateBtn.addEventListener("click", () => {
-            const value = unavailableDatePicker.value;
-            if (!value) {
-                showMessage("info", "Choose a Date", "Please choose a date before adding it to your unavailable dates.");
-                return;
-            }
-
-            if (new Date(`${value}T00:00`).getTime() < new Date().setHours(0, 0, 0, 0)) {
-                showMessage("info", "Past Date", "Please choose today or a future date.");
-                return;
-            }
-
-            if (!unavailableDates.includes(value)) {
-                unavailableDates.push(value);
-                unavailableDates.sort();
-                renderUnavailableDates();
-            }
-
-            unavailableDatePicker.value = "";
-        });
-
-        unavailableDatesList.addEventListener("click", (event) => {
-            const button = event.target.closest(".remove-unavailable-date");
-            if (!button) return;
-            unavailableDates = unavailableDates.filter((date) => date !== button.dataset.date);
-            renderUnavailableDates();
-        });
-
         applicationForm.addEventListener("submit", async (event) => {
             event.preventDefault();
 
@@ -761,16 +567,6 @@
 
             if (!profileIsComplete()) {
                 showIncompleteProfileMessage();
-                return;
-            }
-
-            if (!selectedValues("preferredVisitDays").length) {
-                showMessage("info", "Visit Day Required", "Please choose at least one preferred visit day.");
-                return;
-            }
-
-            if (!selectedValues("preferredVisitTimes").length) {
-                showMessage("info", "Visit Time Required", "Please choose at least one preferred time of day.");
                 return;
             }
 
@@ -853,8 +649,6 @@
             }
         });
 
-        renderUnavailableDates();
-        updateVisitOptionStyles();
         lucide.createIcons();
     </script>
     <script type="module" src="../protected-page.mjs"></script>

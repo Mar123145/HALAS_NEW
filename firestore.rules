@@ -12,6 +12,13 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
     }
 
+    function isVerifiedAdopter() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "user";
+    }
+
     function ownsExistingRecord() {
       return isSignedIn() && resource.data.userId == request.auth.uid;
     }
@@ -22,6 +29,52 @@ service cloud.firestore {
 
     function changedOnly(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function validAdopterProfileCreate(userId) {
+      let data = request.resource.data;
+      return isSignedIn()
+        && request.auth.uid == userId
+        && data.keys().hasAll([
+          "uid", "email", "role", "emailVerified", "accountStatus", "createdAt"
+        ])
+        && data.keys().hasOnly([
+          "uid", "lastName", "firstName", "middleName", "email", "contactNumber",
+          "address", "city", "province", "role", "profileCompletion", "emailVerified",
+          "accountStatus", "createdAt", "updatedAt"
+        ])
+        && data.uid == userId
+        && data.email == request.auth.token.email
+        && data.role == "user"
+        && data.emailVerified == request.auth.token.email_verified
+        && ((data.emailVerified == true && data.accountStatus == "active")
+          || (data.emailVerified == false && data.accountStatus == "pending_email_verification"))
+        && data.createdAt == request.time
+        && (!data.keys().hasAny(["updatedAt"]) || data.updatedAt == request.time)
+        && (!data.keys().hasAny(["profileCompletion"]) || data.profileCompletion == 80);
+    }
+
+    function validAdopterProfileUpdate(userId) {
+      return isVerifiedAdopter()
+        && request.auth.uid == userId
+        && request.resource.data.updatedAt == request.time
+        && changedOnly([
+          "lastName", "firstName", "middleInitial", "middleName", "contactNumber",
+          "address", "completeAddress", "city", "province", "zipCode", "homeType",
+          "ownership", "currentPets", "children", "householdNotes", "preferredPet",
+          "preferredAge", "preferredSize", "adoptionReason", "updatedAt"
+        ]);
+    }
+
+    function validVerifiedAdopterAccountSync(userId) {
+      return isVerifiedAdopter()
+        && request.auth.uid == userId
+        && resource.data.get("accountStatus", "") in ["pending_email_verification", "active"]
+        && resource.data.get("emailVerified", false) in [false, true]
+        && request.resource.data.emailVerified == true
+        && request.resource.data.accountStatus == "active"
+        && request.resource.data.lastLoginAt == request.time
+        && changedOnly(["emailVerified", "accountStatus", "lastLoginAt"]);
     }
 
     function validAdopterNotificationReadUpdate() {
@@ -115,6 +168,8 @@ service cloud.firestore {
         "pending",
         "reviewing",
         "under review",
+        "home_visit_scheduled",
+        "home_visit_completed",
         "visit scheduled",
         "visit completed",
         "approved",
@@ -129,7 +184,7 @@ service cloud.firestore {
       let pet = get(/databases/$(database)/documents/pets/$(data.petId));
       let petAfter = getAfter(/databases/$(database)/documents/pets/$(data.petId));
 
-      return isSignedIn()
+      return isVerifiedAdopter()
         && data.keys().hasAll([
           "userId",
           "applicantId",
@@ -152,10 +207,6 @@ service cloud.firestore {
           "dailySchedule",
           "adoptionReason",
           "carePlan",
-          "preferredVisitDays",
-          "preferredVisitTimes",
-          "unavailableVisitDates",
-          "visitAvailabilityNotes",
           "status",
           "createdAt",
           "updatedAt"
@@ -182,10 +233,6 @@ service cloud.firestore {
           "dailySchedule",
           "adoptionReason",
           "carePlan",
-          "preferredVisitDays",
-          "preferredVisitTimes",
-          "unavailableVisitDates",
-          "visitAvailabilityNotes",
           "status",
           "createdAt",
           "updatedAt"
@@ -227,18 +274,6 @@ service cloud.firestore {
         && data.adoptionReason.size() > 0
         && data.carePlan is string
         && data.carePlan.size() > 0
-        && data.preferredVisitDays is list
-        && data.preferredVisitDays.size() > 0
-        && data.preferredVisitDays.hasOnly([
-          "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
-        ])
-        && data.preferredVisitTimes is list
-        && data.preferredVisitTimes.size() > 0
-        && data.preferredVisitTimes.hasOnly([
-          "Morning", "Midday", "Afternoon", "Evening"
-        ])
-        && data.unavailableVisitDates is string
-        && data.visitAvailabilityNotes is string
         && data.status == "pending"
         && data.createdAt is timestamp
         && data.createdAt == request.time
@@ -258,7 +293,11 @@ service cloud.firestore {
       return to == from
         || (from == "pending" && to in ["reviewing", "rejected", "cancelled"])
         || (from in ["reviewing", "under review"]
-          && to in ["visit scheduled", "rejected", "cancelled"])
+          && to in ["visit scheduled", "home_visit_scheduled", "rejected", "cancelled"])
+        || (from in ["reviewing", "under review"] && to == "reviewing")
+        || (from == "home_visit_scheduled"
+          && to in ["home_visit_completed", "reviewing", "rejected", "cancelled"])
+        || (from == "home_visit_completed" && to in ["approved", "rejected"])
         || (from == "visit scheduled"
           && to in ["visit completed", "reviewing", "rejected", "cancelled"])
         || (from == "visit completed" && to in ["approved", "rejected"])
@@ -268,6 +307,8 @@ service cloud.firestore {
     function validApprovedApplicationState(applicationId) {
       let adoption = getAfter(/databases/$(database)/documents/adoptions/$(applicationId));
       let pet = getAfter(/databases/$(database)/documents/pets/$(request.resource.data.petId));
+      let appointmentId = request.resource.data.get("activeAppointmentId", applicationId + "_visit");
+      let appointment = getAfter(/databases/$(database)/documents/appointments/$(appointmentId));
 
       return request.resource.data.status != "approved"
         || (existsAfter(/databases/$(database)/documents/adoptions/$(applicationId))
@@ -275,6 +316,11 @@ service cloud.firestore {
           && adoption.data.petId == request.resource.data.petId
           && adoption.data.adopterId == request.resource.data.userId
           && adoption.data.status == "pending_handover"
+          && appointment.data.applicationId == applicationId
+          && appointment.data.status == "completed"
+          && appointment.data.evaluationResult == "suitable"
+          && appointment.data.evaluatedAt is timestamp
+          && appointment.data.evaluatedBy is string
           && pet.data.status == "reserved"
           && pet.data.adoptionStatus == "reserved"
           && pet.data.activeAdoptionId == applicationId);
@@ -324,7 +370,10 @@ service cloud.firestore {
           "closedReason",
           "rejectionReason",
           "rejectedAt",
-          "rejectedBy"
+          "rejectedBy",
+          "homeVisitAvailabilityStatus",
+          "homeVisitAvailabilityRequestedAt",
+          "homeVisitAvailabilityRequestedBy"
         ])
         && data.userId == resource.data.userId
         && data.petId == resource.data.petId
@@ -336,9 +385,14 @@ service cloud.firestore {
         && validApprovedApplicationState(applicationId)
         && validApprovedApplicationCancellation(applicationId)
         && validRejectionAudit()
+        && (!("homeVisitAvailabilityStatus" in data)
+          || (data.homeVisitAvailabilityStatus in ["requested", "submitted"]
+            && (!(data.homeVisitAvailabilityStatus == "requested")
+              || (data.homeVisitAvailabilityRequestedAt == request.time
+                && data.homeVisitAvailabilityRequestedBy == request.auth.uid))))
         && data.updatedAt is timestamp
         && data.updatedAt == request.time
-        && (!("visitScheduledAt" in data) || data.visitScheduledAt is timestamp)
+        && (!("visitScheduledAt" in data) || data.visitScheduledAt == null || data.visitScheduledAt is timestamp)
         && (!("visitCompletedAt" in data)
           || data.visitCompletedAt == null
           || data.visitCompletedAt is timestamp)
@@ -358,14 +412,14 @@ service cloud.firestore {
       let appointmentAfter = getAfter(appointmentPath);
       let from = resource.data.status;
 
-      return (!hasAppointment && !(from in ["visit scheduled", "visit completed"]))
+      return (!hasAppointment && !(from in ["visit scheduled", "visit completed", "home_visit_scheduled", "home_visit_completed"]))
         || (hasAppointment
           && appointment.data.applicationId == applicationId
           && appointment.data.userId == request.auth.uid
-          && (from != "visit scheduled"
-            || appointment.data.status in ["scheduled", "reschedule requested", "cancel requested"])
-          && (from != "visit completed" || appointment.data.status == "completed")
-          && (!(appointment.data.status in ["scheduled", "reschedule requested", "cancel requested"])
+          && (!(from in ["visit scheduled", "home_visit_scheduled"])
+            || appointment.data.status in ["proposed", "scheduled", "reschedule requested", "cancel requested", "reschedule_requested", "cancel_requested"])
+          && (!(from in ["visit completed", "home_visit_completed"]) || appointment.data.status == "completed")
+          && (!(appointment.data.status in ["proposed", "scheduled", "reschedule requested", "cancel requested", "reschedule_requested", "cancel_requested"])
             || (appointmentAfter.data.status == "cancelled"
               && appointmentAfter.data.updatedAt == request.time
               && withdrawalAppointmentSlotReleased(appointment.data))));
@@ -374,8 +428,9 @@ service cloud.firestore {
     function validApplicationWithdrawal(applicationId) {
       let data = request.resource.data;
 
-      return ownsExistingRecord()
-        && resource.data.status in ["pending", "reviewing", "under review", "visit scheduled", "visit completed"]
+      return isVerifiedAdopter()
+        && ownsExistingRecord()
+        && resource.data.status in ["pending", "reviewing", "under review", "visit scheduled", "visit completed", "home_visit_scheduled", "home_visit_completed"]
         && data.status == "withdrawn"
         && changedOnly(["status", "withdrawnAt", "withdrawalReason", "updatedAt"])
         && data.withdrawnAt is timestamp
@@ -393,8 +448,8 @@ service cloud.firestore {
       let appointmentId = request.resource.data.get("activeAppointmentId", applicationId + "_visit");
       let appointment = getAfter(/databases/$(database)/documents/appointments/$(appointmentId));
 
-      return (to != "visit scheduled"
-          && !(from == "visit scheduled" && to in ["visit completed", "reviewing", "rejected", "cancelled"]))
+      return (to != "visit scheduled" && to != "home_visit_scheduled"
+          && !(from in ["visit scheduled", "home_visit_scheduled"] && to in ["visit completed", "home_visit_completed", "reviewing", "rejected", "cancelled"]))
         || (to == "visit scheduled"
           && appointment.data.applicationId == applicationId
           && appointment.data.status == "scheduled"
@@ -404,11 +459,123 @@ service cloud.firestore {
           && appointment.data.status == "completed")
         || (from == "visit scheduled" && to in ["reviewing", "rejected", "cancelled"]
           && appointment.data.applicationId == applicationId
+          && appointment.data.status == "cancelled")
+        || (to == "home_visit_scheduled"
+          && from in ["reviewing", "under review"]
+          && appointment.data.applicationId == applicationId
+          && appointment.data.status == "scheduled"
+          && appointment.data.confirmedAt == request.time
+          && request.resource.data.visitScheduledAt == appointment.data.scheduledAt)
+        || (from == "home_visit_scheduled" && to == "home_visit_completed"
+          && appointment.data.applicationId == applicationId
+          && appointment.data.status == "completed"
+          && appointment.data.evaluationResult == "suitable"
+          && appointment.data.evaluatedAt == request.time)
+        || (from == "home_visit_scheduled" && to == "reviewing"
+          && appointment.data.applicationId == applicationId
+          && appointment.data.status in ["reschedule_requested", "cancel_requested", "cancelled", "unable_to_complete", "completed"])
+        || (from == "home_visit_scheduled" && to in ["rejected", "cancelled"]
+          && appointment.data.applicationId == applicationId
           && appointment.data.status == "cancelled");
+    }
+
+    function validHomeVisitAvailabilityOption(option) {
+      return option is map
+        && option.keys().hasAll(["date", "availableFrom", "availableUntil"])
+        && option.keys().hasOnly(["date", "availableFrom", "availableUntil"])
+        && option.date is string
+        && option.date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+        && option.availableFrom is string
+        && option.availableFrom.matches("[0-9]{2}:[0-9]{2}")
+        && option.availableUntil is string
+        && option.availableUntil.matches("[0-9]{2}:[0-9]{2}")
+        && option.availableFrom < option.availableUntil;
+    }
+
+    function validHomeVisitAvailabilitySubmission(applicationId) {
+      let data = request.resource.data;
+      let options = data.get("homeVisitAvailabilityOptions", []);
+      let appointmentId = resource.data.get("activeAppointmentId", applicationId + "_visit");
+      let appointmentPath = /databases/$(database)/documents/appointments/$(appointmentId);
+
+      return isVerifiedAdopter()
+        && ownsExistingRecord()
+        && (!exists(appointmentPath)
+          || !(get(appointmentPath).data.status in ["proposed", "scheduled", "reschedule_requested", "cancel_requested"]))
+        && resource.data.status in ["reviewing", "under review"]
+        && data.status == resource.data.status
+        && resource.data.get("homeVisitAvailabilityStatus", "") in ["requested", "submitted"]
+        && data.homeVisitAvailabilityStatus == "submitted"
+        && data.homeVisitAddressConfirmed == true
+        && data.confirmedHomeVisitAddress is string
+        && data.confirmedHomeVisitAddress.size() > 0
+        && data.confirmedHomeVisitAddress.size() <= 500
+        && data.confirmedContactNumber is string
+        && data.confirmedContactNumber.size() > 0
+        && data.confirmedContactNumber.size() <= 50
+        && options is list
+        && options.size() >= 2
+        && options.size() <= 3
+        && validHomeVisitAvailabilityOption(options[0])
+        && validHomeVisitAvailabilityOption(options[1])
+        && (options.size() == 2 || validHomeVisitAvailabilityOption(options[2]))
+        && data.homeVisitSchedulingNotes is string
+        && data.homeVisitSchedulingNotes.size() <= 1000
+        && data.homeVisitAddressConfirmedAt == request.time
+        && data.homeVisitAvailabilitySubmittedAt == request.time
+        && data.updatedAt == request.time
+        && changedOnly([
+          "homeVisitAvailabilityStatus", "homeVisitAvailabilityOptions", "homeVisitSchedulingNotes",
+          "homeVisitAddressConfirmed", "confirmedHomeVisitAddress", "confirmedContactNumber",
+          "homeVisitAddressConfirmedAt", "homeVisitAvailabilitySubmittedAt", "updatedAt"
+        ]);
+    }
+
+    function validAdopterHomeVisitApplicationTransition(applicationId) {
+      let appointmentId = request.resource.data.get("activeAppointmentId", resource.data.get("activeAppointmentId", applicationId + "_visit"));
+      let appointment = getAfter(/databases/$(database)/documents/appointments/$(appointmentId));
+      let from = resource.data.status;
+      let to = request.resource.data.status;
+
+      return isVerifiedAdopter()
+        && ownsExistingRecord()
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.petId == resource.data.petId
+        && ((from in ["reviewing", "under review"]
+            && to == "home_visit_scheduled"
+            && changedOnly(["status", "visitScheduledAt", "activeAppointmentId", "updatedAt"])
+            && appointment.data.status == "scheduled"
+            && appointment.data.confirmedAt == request.time
+            && appointment.data.userId == request.auth.uid
+            && request.resource.data.visitScheduledAt == appointment.data.scheduledAt)
+          || (from in ["reviewing", "under review", "home_visit_scheduled"]
+            && to == "reviewing"
+            && changedOnly(["status", "visitScheduledAt", "activeAppointmentId", "updatedAt"])
+            && request.resource.data.get("visitScheduledAt", null) == null
+            && appointment.data.status in ["reschedule_requested", "cancel_requested"]
+            && appointment.data.requestedAt == request.time
+            && appointment.data.userId == request.auth.uid));
     }
 
     function validAdoptionStatus(status) {
       return status in ["pending_handover", "completed", "cancelled"];
+    }
+
+    function validHandoverStatus(status) {
+      return status in ["not_scheduled", "proposed", "reschedule_requested", "scheduled", "completed"];
+    }
+
+    function validHandoverAvailabilityOption(option) {
+      return option is map
+        && option.keys().hasAll(["date", "preferredTime", "preferredAt"])
+        && option.keys().hasOnly(["date", "preferredTime", "preferredAt"])
+        && option.date is string
+        && option.date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+        && option.preferredTime is string
+        && option.preferredTime.matches("[0-9]{2}:[0-9]{2}")
+        && option.preferredAt is timestamp
+        && option.preferredAt > request.time;
     }
 
     function validAdoptionShape(data) {
@@ -437,6 +604,17 @@ service cloud.firestore {
           "cancelledAt",
           "cancelledBy",
           "cancellationReason",
+          "handoverStatus",
+          "handoverProposedAt",
+          "handoverProposedBy",
+          "handoverScheduledAt",
+          "handoverConfirmedAt",
+          "handoverLocation",
+          "handoverInstructions",
+          "handoverRescheduleRequestedAt",
+          "handoverRescheduleNotes",
+          "handoverReplacementAvailability",
+          "handoverCompletedAt",
           "updatedAt"
         ])
         && data.applicationId is string
@@ -454,6 +632,7 @@ service cloud.firestore {
         && (data.cancelledBy == null || data.cancelledBy is string)
         && data.get("cancellationReason", "") is string
         && data.get("cancellationReason", "").size() <= 500
+        && validHandoverStatus(data.get("handoverStatus", "not_scheduled"))
         && data.updatedAt is timestamp;
     }
 
@@ -468,6 +647,10 @@ service cloud.firestore {
         && data.status == "pending_handover"
         && data.approvalDate == request.time
         && data.handoverDate == null
+        && data.get("handoverStatus", "not_scheduled") == "not_scheduled"
+        && data.get("handoverScheduledAt", null) == null
+        && data.get("handoverConfirmedAt", null) == null
+        && data.get("handoverCompletedAt", null) == null
         && data.completedAt == null
         && data.completedBy == null
         && data.cancelledAt == null
@@ -489,12 +672,80 @@ service cloud.firestore {
         && request.resource.data.approvalDate == resource.data.approvalDate;
     }
 
-    function validHandoverSchedule() {
+    function validHandoverProposal() {
       return resource.data.status == "pending_handover"
         && request.resource.data.status == "pending_handover"
-        && changedOnly(["handoverDate", "updatedAt"])
+        && resource.data.get("handoverStatus", "not_scheduled") in ["not_scheduled", "proposed", "reschedule_requested"]
+        && request.resource.data.handoverStatus == "proposed"
+        && changedOnly([
+          "handoverDate", "handoverStatus", "handoverProposedAt", "handoverProposedBy",
+          "handoverScheduledAt", "handoverConfirmedAt", "handoverLocation",
+          "handoverInstructions", "updatedAt"
+        ])
         && request.resource.data.handoverDate is timestamp
-        && request.resource.data.handoverDate > request.time;
+        && request.resource.data.handoverDate > request.time
+        && request.resource.data.handoverScheduledAt == request.resource.data.handoverDate
+        && request.resource.data.handoverProposedAt == request.time
+        && request.resource.data.handoverProposedBy == request.auth.uid
+        && request.resource.data.handoverConfirmedAt == null
+        && request.resource.data.handoverLocation is string
+        && request.resource.data.handoverLocation.size() > 0
+        && request.resource.data.handoverLocation.size() <= 500
+        && request.resource.data.handoverLocation.matches(".*\\S.*")
+        && request.resource.data.handoverInstructions is string
+        && request.resource.data.handoverInstructions.size() <= 1000;
+    }
+
+    function validAdopterHandoverConfirmation() {
+      let application = get(/databases/$(database)/documents/applications/$(resource.data.applicationId));
+      let pet = get(/databases/$(database)/documents/pets/$(resource.data.petId));
+
+      return isVerifiedAdopter()
+        && resource.data.adopterId == request.auth.uid
+        && resource.data.status == "pending_handover"
+        && request.resource.data.status == "pending_handover"
+        && resource.data.get("handoverStatus", "not_scheduled") == "proposed"
+        && request.resource.data.handoverStatus == "scheduled"
+        && resource.data.handoverScheduledAt is timestamp
+        && resource.data.handoverScheduledAt > request.time
+        && request.resource.data.handoverConfirmedAt == request.time
+        && changedOnly(["handoverStatus", "handoverConfirmedAt", "updatedAt"])
+        && application.data.status == "approved"
+        && pet.data.status == "reserved"
+        && pet.data.adoptionStatus == "reserved"
+        && pet.data.activeAdoptionId == resource.data.applicationId;
+    }
+
+    function validAdopterHandoverReschedule() {
+      let options = request.resource.data.handoverReplacementAvailability;
+      let application = get(/databases/$(database)/documents/applications/$(resource.data.applicationId));
+      let pet = get(/databases/$(database)/documents/pets/$(resource.data.petId));
+
+      return isVerifiedAdopter()
+        && resource.data.adopterId == request.auth.uid
+        && resource.data.status == "pending_handover"
+        && request.resource.data.status == "pending_handover"
+        && resource.data.get("handoverStatus", "not_scheduled") == "proposed"
+        && request.resource.data.handoverStatus == "reschedule_requested"
+        && request.resource.data.handoverRescheduleRequestedAt == request.time
+        && request.resource.data.handoverRescheduleNotes is string
+        && request.resource.data.handoverRescheduleNotes.size() <= 500
+        && options is list
+        && options.size() >= 1
+        && options.size() <= 2
+        && validHandoverAvailabilityOption(options[0])
+        && (options.size() == 1 || validHandoverAvailabilityOption(options[1]))
+        && (options.size() == 1
+          || options[0].date != options[1].date
+          || options[0].preferredTime != options[1].preferredTime)
+        && changedOnly([
+          "handoverStatus", "handoverRescheduleRequestedAt", "handoverRescheduleNotes",
+          "handoverReplacementAvailability", "updatedAt"
+        ])
+        && application.data.status == "approved"
+        && pet.data.status == "reserved"
+        && pet.data.adoptionStatus == "reserved"
+        && pet.data.activeAdoptionId == resource.data.applicationId;
     }
 
     function validAdoptionCompletion(adoptionId) {
@@ -503,9 +754,12 @@ service cloud.firestore {
 
       return resource.data.status == "pending_handover"
         && request.resource.data.status == "completed"
-        && changedOnly(["status", "completedAt", "completedBy", "updatedAt"])
-        && resource.data.handoverDate is timestamp
-        && resource.data.handoverDate <= request.time
+        && changedOnly(["status", "handoverStatus", "handoverCompletedAt", "completedAt", "completedBy", "updatedAt"])
+        && resource.data.handoverStatus == "scheduled"
+        && request.resource.data.handoverStatus == "completed"
+        && resource.data.handoverScheduledAt is timestamp
+        && resource.data.handoverScheduledAt <= request.time
+        && request.resource.data.handoverCompletedAt == request.time
         && request.resource.data.completedAt == request.time
         && request.resource.data.completedBy == request.auth.uid
         && request.resource.data.cancelledAt == null
@@ -538,13 +792,15 @@ service cloud.firestore {
     }
 
     function validAdoptionUpdate(adoptionId) {
-      return isAdmin()
-        && validAdoptionShape(request.resource.data)
+      return validAdoptionShape(request.resource.data)
         && adoptionIdentityIsImmutable()
         && request.resource.data.updatedAt == request.time
-        && (validHandoverSchedule()
-          || validAdoptionCompletion(adoptionId)
-          || validAdoptionCancellation());
+        && ((isAdmin()
+            && (validHandoverProposal()
+              || validAdoptionCompletion(adoptionId)
+              || validAdoptionCancellation()))
+          || validAdopterHandoverConfirmation()
+          || validAdopterHandoverReschedule());
     }
 
     function validLifecycleLockTransition() {
@@ -647,7 +903,8 @@ service cloud.firestore {
     }
 
     function validVisitChangeRequest() {
-      return ownsExistingRecord()
+      return isVerifiedAdopter()
+        && ownsExistingRecord()
         && resource.data.status == "scheduled"
         && request.resource.data.status in ["reschedule requested", "cancel requested"]
         && request.resource.data.requestStatus == "pending"
@@ -674,23 +931,32 @@ service cloud.firestore {
       let applicationBefore = get(/databases/$(database)/documents/applications/$(resource.data.applicationId));
       let applicationAfter = getAfter(/databases/$(database)/documents/applications/$(resource.data.applicationId));
 
-      return ownsExistingRecord()
+      return isVerifiedAdopter()
+        && ownsExistingRecord()
         && appointmentIdentityIsImmutable()
         && appointmentId == applicationBefore.data.get("activeAppointmentId", resource.data.applicationId + "_visit")
-        && resource.data.status in ["scheduled", "reschedule requested", "cancel requested"]
+        && resource.data.status in ["proposed", "scheduled", "reschedule requested", "cancel requested", "reschedule_requested", "cancel_requested"]
         && request.resource.data.status == "cancelled"
         && request.resource.data.updatedAt == request.time
         && applicationBefore.data.userId == request.auth.uid
-        && applicationBefore.data.status in ["pending", "reviewing", "under review", "visit scheduled", "visit completed"]
+        && applicationBefore.data.status in ["pending", "reviewing", "under review", "visit scheduled", "visit completed", "home_visit_scheduled", "home_visit_completed"]
         && applicationAfter.data.status == "withdrawn"
         && applicationAfter.data.withdrawnAt == request.time
         && applicationAfter.data.updatedAt == request.time
-        && ((resource.data.status == "scheduled"
-            && changedOnly(["status", "updatedAt"]))
-          || (resource.data.status in ["reschedule requested", "cancel requested"]
+        && ((resource.data.status in ["proposed", "scheduled"]
+            && (changedOnly(["status", "updatedAt"])
+              || (changedOnly(["status", "cancelledAt", "cancelledBy", "cancellationReason", "updatedAt"])
+                && request.resource.data.cancelledAt == request.time
+                && request.resource.data.cancelledBy == request.auth.uid
+                && request.resource.data.cancellationReason is string)))
+          || (resource.data.status in ["reschedule requested", "cancel requested", "reschedule_requested", "cancel_requested"]
             && request.resource.data.requestStatus == "closed"
             && request.resource.data.requestResolvedAt == request.time
-            && changedOnly(["status", "requestStatus", "requestResolvedAt", "updatedAt"])))
+            && (changedOnly(["status", "requestStatus", "requestResolvedAt", "updatedAt"])
+              || (changedOnly(["status", "requestStatus", "requestResolvedAt", "cancelledAt", "cancelledBy", "cancellationReason", "updatedAt"])
+                && request.resource.data.cancelledAt == request.time
+                && request.resource.data.cancelledBy == request.auth.uid
+                && request.resource.data.cancellationReason is string))))
         && appointmentSlotReleased();
     }
 
@@ -775,12 +1041,24 @@ service cloud.firestore {
 
       return resource.data.status == "scheduled"
         && to in ["completed", "cancelled"]
-        && changedOnly(["status", "updatedAt"])
         && application.data.activeAppointmentId == appointmentId
         && ((to == "completed"
+            && resource.data.scheduledAt <= request.time
+            && changedOnly([
+              "status", "addressVerified", "residenceTypeConfirmed", "householdAgreement",
+              "petAllowed", "environmentSafe", "spaceAppropriate", "existingPetsConsidered",
+              "potentialSafetyHazards", "staffObservations", "evaluationNotes", "evaluationResult",
+              "evaluatedBy", "evaluatedAt", "completedAt", "updatedAt"
+            ])
+            && validHomeEvaluationValues(request.resource.data)
+            && request.resource.data.evaluationResult == "suitable"
+            && request.resource.data.evaluatedBy == request.auth.uid
+            && request.resource.data.evaluatedAt == request.time
+            && request.resource.data.completedAt == request.time
             && application.data.status == "visit completed"
             && application.data.visitCompletedAt == request.time)
           || (to == "cancelled"
+            && changedOnly(["status", "updatedAt"])
             && application.data.status == "reviewing"
             && application.data.visitCompletedAt == null))
         && appointmentSlotReleased();
@@ -791,7 +1069,7 @@ service cloud.firestore {
       let selectedForAnotherApplicant = application.data.status == "rejected"
         && application.data.get("closedReason", "") == "Another application for this pet was approved.";
 
-      return resource.data.status in ["scheduled", "reschedule requested", "cancel requested"]
+      return resource.data.status in ["proposed", "scheduled", "reschedule requested", "cancel requested", "reschedule_requested", "cancel_requested"]
         && request.resource.data.status == "cancelled"
         && ((selectedForAnotherApplicant
             && changedOnly([
@@ -802,10 +1080,18 @@ service cloud.firestore {
             && request.resource.data.cancelledBy == request.auth.uid
             && request.resource.data.cancellationReason == "Pet reserved for another applicant.")
           || (!selectedForAnotherApplicant
-            && changedOnly(["status", "requestStatus", "requestResolvedAt", "updatedAt"])))
+            && (changedOnly(["status", "requestStatus", "requestResolvedAt", "updatedAt"])
+              || (changedOnly([
+                  "status", "requestStatus", "requestResolvedAt", "cancelledAt",
+                  "cancelledBy", "cancellationReason", "updatedAt"
+                ])
+                && request.resource.data.cancelledAt == request.time
+                && request.resource.data.cancelledBy == request.auth.uid
+                && request.resource.data.cancellationReason is string
+                && request.resource.data.cancellationReason.size() > 0))))
         && application.data.activeAppointmentId == appointmentId
         && application.data.status in ["reviewing", "rejected", "cancelled"]
-        && (resource.data.status == "scheduled"
+        && (resource.data.status in ["proposed", "scheduled"]
           || (request.resource.data.requestStatus in ["approved", "closed"]
             && request.resource.data.requestResolvedAt == request.time))
         && appointmentSlotReleased();
@@ -888,7 +1174,7 @@ service cloud.firestore {
         && appointment.data.slotKey == data.slotKey
         && appointment.data.applicationId == data.applicationId
         && appointment.data.scheduledAt == data.scheduledAt
-        && appointment.data.status == "scheduled";
+        && appointment.data.status in ["proposed", "scheduled"];
     }
 
     function validVisitSlotUpdate(slotId) {
@@ -903,7 +1189,7 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && appointment.data.slotId == slotId
         && appointment.data.get("slotKey", -1) == resource.data.get("slotKey", -1)
-        && appointment.data.status == "scheduled";
+        && appointment.data.status in ["proposed", "scheduled"];
     }
 
     function validVisitSlotDelete(slotId) {
@@ -931,20 +1217,273 @@ service cloud.firestore {
         && application.data.withdrawnAt == request.time;
     }
 
+    function validCanonicalAppointmentCreate(appointmentId) {
+      let data = request.resource.data;
+      let application = getAfter(/databases/$(database)/documents/applications/$(data.applicationId));
+      let slot = getAfter(/databases/$(database)/documents/visitSlots/$(data.slotKey));
+
+      return isAdmin()
+        && appointmentId == data.applicationId + "_visit"
+        && data.keys().hasAll([
+          "applicationId", "userId", "applicantId", "petId", "type", "scheduledAt",
+          "homeVisitAddressSnapshot", "contactNumberSnapshot", "availabilityOptions",
+          "status", "proposedAt", "proposedBy", "slotId", "slotKey", "createdAt", "updatedAt"
+        ])
+        && data.applicationId is string
+        && data.userId is string
+        && data.applicantId == data.userId
+        && data.petId is string
+        && data.type == "home_visit"
+        && data.status == "proposed"
+        && data.scheduledAt is timestamp
+        && data.scheduledAt > request.time
+        && data.homeVisitAddressSnapshot is string
+        && data.homeVisitAddressSnapshot.size() > 0
+        && data.homeVisitAddressSnapshot.size() <= 500
+        && data.contactNumberSnapshot is string
+        && data.contactNumberSnapshot.size() > 0
+        && data.contactNumberSnapshot.size() <= 50
+        && data.availabilityOptions is list
+        && data.availabilityOptions.size() >= 2
+        && data.availabilityOptions.size() <= 3
+        && data.proposedAt == request.time
+        && data.proposedBy == request.auth.uid
+        && data.slotId is string
+        && data.slotKey is int
+        && data.slotKey == data.scheduledAt.toMillis()
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && application.data.status in ["reviewing", "under review"]
+        && application.data.activeAppointmentId == appointmentId
+        && application.data.userId == data.userId
+        && application.data.petId == data.petId
+        && application.data.homeVisitAvailabilityStatus == "submitted"
+        && application.data.homeVisitAddressConfirmed == true
+        && application.data.confirmedHomeVisitAddress == data.homeVisitAddressSnapshot
+        && application.data.confirmedContactNumber == data.contactNumberSnapshot
+        && slot.data.appointmentId == appointmentId
+        && slot.data.applicationId == data.applicationId
+        && slot.data.slotKey == data.slotKey
+        && slot.data.scheduledAt == data.scheduledAt;
+    }
+
+    function validCanonicalAppointmentProposal(appointmentId) {
+      let data = request.resource.data;
+      let application = getAfter(/databases/$(database)/documents/applications/$(data.applicationId));
+
+      return isAdmin()
+        && appointmentIdentityIsImmutable()
+        && resource.data.status in ["proposed", "reschedule_requested", "cancel_requested", "cancelled", "completed", "unable_to_complete"]
+        && !(resource.data.status == "completed" && resource.data.get("evaluationResult", "") == "suitable")
+        && data.status == "proposed"
+        && data.type == "home_visit"
+        && data.scheduledAt is timestamp
+        && data.scheduledAt > request.time
+        && data.proposedAt == request.time
+        && data.proposedBy == request.auth.uid
+        && data.createdAt == resource.data.createdAt
+        && data.updatedAt == request.time
+        && data.homeVisitAddressSnapshot == application.data.confirmedHomeVisitAddress
+        && data.contactNumberSnapshot == application.data.confirmedContactNumber
+        && data.availabilityOptions == (resource.data.status == "reschedule_requested"
+          ? resource.data.replacementAvailabilityOptions
+          : application.data.homeVisitAvailabilityOptions)
+        && data.slotKey == data.scheduledAt.toMillis()
+        && validAppointmentSlot(data.slotId, appointmentId)
+        && application.data.status == "reviewing"
+        && application.data.activeAppointmentId == appointmentId;
+    }
+
+    function validAdopterHomeVisitConfirmation(appointmentId) {
+      let application = getAfter(/databases/$(database)/documents/applications/$(resource.data.applicationId));
+
+      return isVerifiedAdopter()
+        && ownsExistingRecord()
+        && appointmentIdentityIsImmutable()
+        && resource.data.status == "proposed"
+        && request.resource.data.status == "scheduled"
+        && resource.data.scheduledAt > request.time
+        && request.resource.data.confirmedAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && changedOnly(["status", "confirmedAt", "updatedAt"])
+        && application.data.status == "home_visit_scheduled"
+        && application.data.activeAppointmentId == appointmentId
+        && application.data.visitScheduledAt == resource.data.scheduledAt
+        && validAppointmentSlot(resource.data.slotId, appointmentId);
+    }
+
+    function validAdopterHomeVisitChangeRequest(appointmentId) {
+      let data = request.resource.data;
+      let application = getAfter(/databases/$(database)/documents/applications/$(resource.data.applicationId));
+
+      return isVerifiedAdopter()
+        && ownsExistingRecord()
+        && appointmentIdentityIsImmutable()
+        && resource.data.status in ["proposed", "scheduled"]
+        && data.status in ["reschedule_requested", "cancel_requested"]
+        && data.requestType in ["reschedule", "cancel"]
+        && data.requestStatus == "pending"
+        && data.requestNote is string
+        && data.requestNote.size() <= 500
+        && data.requestedAt == request.time
+        && data.updatedAt == request.time
+        && ((data.status == "reschedule_requested"
+            && data.requestType == "reschedule"
+            && data.replacementAvailabilityOptions is list
+            && data.replacementAvailabilityOptions.size() >= 1
+            && data.replacementAvailabilityOptions.size() <= 2
+            && validHomeVisitAvailabilityOption(data.replacementAvailabilityOptions[0])
+            && (data.replacementAvailabilityOptions.size() == 1
+              || validHomeVisitAvailabilityOption(data.replacementAvailabilityOptions[1]))
+            && changedOnly([
+              "status", "requestType", "requestStatus", "requestNote",
+              "replacementAvailabilityOptions", "requestedAt", "updatedAt"
+            ]))
+          || (data.status == "cancel_requested"
+            && data.requestType == "cancel"
+            && data.requestNote.size() > 0
+            && changedOnly(["status", "requestType", "requestStatus", "requestNote", "requestedAt", "updatedAt"])))
+        && application.data.status == "reviewing"
+        && application.data.activeAppointmentId == appointmentId
+        && appointmentSlotReleased();
+    }
+
+    function validHomeEvaluationValues(data) {
+      return data.addressVerified is bool
+        && data.residenceTypeConfirmed is string
+        && data.residenceTypeConfirmed.size() > 0
+        && data.residenceTypeConfirmed.size() <= 120
+        && data.householdAgreement in ["yes", "no", "needs_clarification"]
+        && data.petAllowed in ["yes", "no", "needs_proof"]
+        && data.environmentSafe is bool
+        && data.spaceAppropriate in ["suitable", "concern"]
+        && data.existingPetsConsidered in ["no_issue", "follow_up_required"]
+        && data.potentialSafetyHazards is string
+        && data.potentialSafetyHazards.size() > 0
+        && data.potentialSafetyHazards.size() <= 1000
+        && data.staffObservations is string
+        && data.staffObservations.size() > 0
+        && data.staffObservations.size() <= 2000
+        && data.evaluationNotes is string
+        && data.evaluationNotes.size() > 0
+        && data.evaluationNotes.size() <= 2000
+        && data.evaluationResult in ["suitable", "follow_up", "unsuitable"];
+    }
+
+    function validHomeEvaluationCompletion(appointmentId) {
+      let data = request.resource.data;
+      let application = getAfter(/databases/$(database)/documents/applications/$(resource.data.applicationId));
+
+      return isAdmin()
+        && appointmentIdentityIsImmutable()
+        && resource.data.status == "scheduled"
+        && resource.data.scheduledAt <= request.time
+        && data.status == "completed"
+        && data.evaluatedBy == request.auth.uid
+        && data.evaluatedAt == request.time
+        && data.completedAt == request.time
+        && data.updatedAt == request.time
+        && validHomeEvaluationValues(data)
+        && changedOnly([
+          "status", "addressVerified", "residenceTypeConfirmed", "householdAgreement",
+          "petAllowed", "environmentSafe", "spaceAppropriate", "existingPetsConsidered",
+          "potentialSafetyHazards", "staffObservations", "evaluationNotes", "evaluationResult",
+          "evaluatedBy", "evaluatedAt", "completedAt", "updatedAt"
+        ])
+        && application.data.activeAppointmentId == appointmentId
+        && ((data.evaluationResult == "suitable"
+            && application.data.status == "home_visit_completed"
+            && application.data.visitCompletedAt == request.time)
+          || (data.evaluationResult in ["follow_up", "unsuitable"]
+            && application.data.status == "reviewing"
+            && application.data.get("visitCompletedAt", null) == null))
+        && appointmentSlotReleased();
+    }
+
+    function validHomeVisitClosure(appointmentId) {
+      let data = request.resource.data;
+      let application = getAfter(/databases/$(database)/documents/applications/$(resource.data.applicationId));
+      let cancelled = data.status == "cancelled";
+      let unable = data.status == "unable_to_complete";
+
+      return isAdmin()
+        && appointmentIdentityIsImmutable()
+        && (cancelled || unable)
+        && data.updatedAt == request.time
+        && ((cancelled
+            && resource.data.status in ["proposed", "scheduled", "reschedule_requested", "cancel_requested"]
+            && data.cancelledAt == request.time
+            && data.cancelledBy == request.auth.uid
+            && data.cancellationReason is string
+            && data.cancellationReason.size() > 0
+            && data.cancellationReason.size() <= 500
+            && changedOnly([
+              "status", "updatedAt", "cancelledAt", "cancelledBy", "cancellationReason",
+              "requestStatus", "requestResolvedAt"
+            ]))
+          || (unable
+            && resource.data.status == "scheduled"
+            && resource.data.scheduledAt <= request.time
+            && data.unableToCompleteAt == request.time
+            && data.unableToCompleteBy == request.auth.uid
+            && data.unableToCompleteReason is string
+            && data.unableToCompleteReason.size() > 0
+            && data.unableToCompleteReason.size() <= 500
+            && changedOnly([
+              "status", "updatedAt", "unableToCompleteAt", "unableToCompleteBy", "unableToCompleteReason",
+              "requestStatus", "requestResolvedAt"
+            ])))
+        && ((resource.data.get("requestStatus", null) == "pending"
+            && data.requestStatus == "closed"
+            && data.requestResolvedAt == request.time)
+          || (resource.data.get("requestStatus", null) != "pending"
+            && data.get("requestStatus", null) == resource.data.get("requestStatus", null)
+            && data.get("requestResolvedAt", null) == resource.data.get("requestResolvedAt", null)))
+        && application.data.status == "reviewing"
+        && application.data.activeAppointmentId == appointmentId
+        && appointmentSlotReleased();
+    }
+
+    function validCanonicalVisitSlotCreate(slotId) {
+      let data = request.resource.data;
+      let appointment = getAfter(/databases/$(database)/documents/appointments/$(data.appointmentId));
+
+      return isAdmin()
+        && data.keys().hasAll(["appointmentId", "applicationId", "slotKey", "scheduledAt", "createdAt", "updatedAt"])
+        && data.keys().hasOnly(["appointmentId", "applicationId", "slotKey", "scheduledAt", "createdAt", "updatedAt"])
+        && data.scheduledAt > request.time
+        && data.slotKey == data.scheduledAt.toMillis()
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && appointment.data.slotId == slotId
+        && appointment.data.slotKey == data.slotKey
+        && appointment.data.applicationId == data.applicationId
+        && appointment.data.scheduledAt == data.scheduledAt
+        && appointment.data.status in ["proposed", "scheduled"];
+    }
+
+    function validCanonicalVisitSlotDelete(slotId) {
+      let appointment = getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId));
+      return isSignedIn()
+        && (isAdmin() || appointment.data.userId == request.auth.uid)
+        && appointment.data.status in [
+          "reschedule_requested", "cancel_requested", "completed", "cancelled", "unable_to_complete"
+        ];
+    }
+
+    function slotBelongsToCanonicalHomeVisit() {
+      let appointment = getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId));
+      return appointment.data.get("type", "") == "home_visit";
+    }
+
     match /users/{userId} {
-      allow create: if isSignedIn()
-        && request.auth.uid == userId
-        && request.resource.data.role == "user";
+      allow create: if validAdopterProfileCreate(userId);
 
       allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
 
-      // Users may update their own profile, but cannot promote themselves
-      // or change the UID associated with the profile.
       allow update: if isAdmin()
-        || (isSignedIn()
-          && request.auth.uid == userId
-          && request.resource.data.role == resource.data.role
-          && request.resource.data.uid == resource.data.uid);
+        || validAdopterProfileUpdate(userId)
+        || validVerifiedAdopterAccountSync(userId);
 
       allow delete: if false;
     }
@@ -971,7 +1510,9 @@ service cloud.firestore {
       allow create: if validApplicationCreate(applicationId);
       allow read: if isAdmin() || ownsExistingRecord();
       allow update: if validAdminApplicationUpdate(applicationId)
-        || validApplicationWithdrawal(applicationId);
+        || validApplicationWithdrawal(applicationId)
+        || validHomeVisitAvailabilitySubmission(applicationId)
+        || validAdopterHomeVisitApplicationTransition(applicationId);
       // Applications are permanent workflow and audit records.
       allow delete: if false;
     }
@@ -994,9 +1535,17 @@ service cloud.firestore {
     }
 
     match /appointments/{appointmentId} {
-      allow create: if validAppointmentCreate(appointmentId);
+      allow create: if (request.resource.data.get("type", "") == "home_visit"
+          && validCanonicalAppointmentCreate(appointmentId))
+        || validAppointmentCreate(appointmentId);
       allow read: if isAdmin() || ownsExistingRecord();
-      allow update: if validAdminAppointmentUpdate(appointmentId)
+      allow update: if (resource.data.get("type", "") == "home_visit"
+          && (validCanonicalAppointmentProposal(appointmentId)
+            || validAdopterHomeVisitConfirmation(appointmentId)
+            || validAdopterHomeVisitChangeRequest(appointmentId)
+            || validHomeEvaluationCompletion(appointmentId)
+            || validHomeVisitClosure(appointmentId)))
+        || validAdminAppointmentUpdate(appointmentId)
         || validVisitChangeRequest()
         || validWithdrawalAppointmentCancellation(appointmentId);
       allow delete: if false;
@@ -1004,9 +1553,12 @@ service cloud.firestore {
 
     match /visitSlots/{slotId} {
       allow read: if isAdmin();
-      allow create: if validVisitSlotCreate(slotId);
+      allow create: if validVisitSlotCreate(slotId)
+        || validCanonicalVisitSlotCreate(slotId);
       allow update: if validVisitSlotUpdate(slotId);
-      allow delete: if validVisitSlotDelete(slotId);
+      allow delete: if (slotBelongsToCanonicalHomeVisit()
+          && validCanonicalVisitSlotDelete(slotId))
+        || validVisitSlotDelete(slotId);
     }
 
     match /notifications/{notificationId} {

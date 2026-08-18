@@ -27,7 +27,9 @@ test("adopter dashboard presents every existing adoption lifecycle state", async
     assert.match(dashboard, /status === "pending_handover"/);
     assert.match(dashboard, /Pending Handover/);
     assert.match(dashboard, /Handover Scheduled/);
-    assert.match(dashboard, /Your handover is scheduled for/);
+    assert.match(dashboard, /Handover Schedule Proposed/);
+    assert.match(dashboard, /Confirm Handover/);
+    assert.match(dashboard, /Request Another Schedule/);
     assert.match(dashboard, /status === "completed"/);
     assert.match(dashboard, /Adoption Completed/);
     assert.match(dashboard, /status === "cancelled"/);
@@ -36,7 +38,7 @@ test("adopter dashboard presents every existing adoption lifecycle state", async
     assert.match(dashboard, /minute: "2-digit"/);
 });
 
-test("adoption presentation remains read-only and preserves existing dashboard loaders", async () => {
+test("adoption presentation preserves existing dashboard loaders and uses scoped workflow helpers", async () => {
     const dashboard = await readFile(new URL("../user/dashboard.html", import.meta.url), "utf8");
 
     for (const collectionName of ["applications", "savedPets", "appointments", "notifications"]) {
@@ -45,6 +47,8 @@ test("adoption presentation remains read-only and preserves existing dashboard l
     assert.match(dashboard, /getRecommendedPets\(\)/);
     assert.match(dashboard, /escapeHtml\(title\)/);
     assert.match(dashboard, /escapeHtml\(message\)/);
-    assert.doesNotMatch(dashboard, /(?:addDoc|setDoc|updateDoc|deleteDoc)\([^\n]*"adoptions"/);
+    assert.match(dashboard, /confirmHandoverAtomically/);
+    assert.match(dashboard, /requestHandoverRescheduleAtomically/);
+    assert.doesNotMatch(dashboard, /(?:setDoc|updateDoc|deleteDoc)\([^\n]*"adoptions"/);
     assertModuleScriptParses(dashboard);
 });

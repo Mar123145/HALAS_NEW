@@ -579,14 +579,11 @@
             const completeAddress = getValue("completeAddress");
 
             const data = {
-                uid: user.uid,
-
                 lastName: getValue("lastName"),
                 firstName: getValue("firstName"),
                 middleInitial: middleInitial,
                 middleName: middleInitial,
 
-                email: user.email,
                 contactNumber: getValue("contactNumber"),
 
                 address: completeAddress,
@@ -606,14 +603,9 @@
                 preferredSize: getValue("petSize"),
                 adoptionReason: getValue("adoptionReason"),
 
-                role: "user",
-                emailVerified: user.emailVerified,
-                accountStatus: user.emailVerified ? "active" : "pending_email_verification",
-                agreementAccepted: true,
                 updatedAt: serverTimestamp()
             };
 
-            data.profileCompletion = calculateProfileCompletion(data);
             return data;
         }
 

@@ -200,7 +200,7 @@
                 }
 
                 const userData = userSnap.data();
-                const role = String(userData.role || "user").trim().toLowerCase();
+                const role = String(userData.role || "").trim().toLowerCase();
 
                 if (!user.emailVerified && role !== "admin") {
                     await signOut(auth);
@@ -231,6 +231,17 @@
                         "Admin Login Required",
                         "This page is for adopter accounts only. Please use the admin login page instead.",
                         "admin-login.html"
+                    );
+                    return;
+                }
+
+                if (role !== "user") {
+                    await signOut(auth);
+                    hideLoading();
+                    showMessage(
+                        "error",
+                        "Adopter Access Required",
+                        "This login page is only for adopter accounts. Please contact the administrator if your account role is incorrect."
                     );
                     return;
                 }

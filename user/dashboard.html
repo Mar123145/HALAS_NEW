@@ -64,7 +64,7 @@
                 <div class="mt-2 flex flex-col md:flex-row md:items-end md:justify-between gap-5">
                     <div>
                         <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-gray-950">Adoption Dashboard</h1>
-                        <p class="text-gray-600 mt-2 max-w-2xl">See what needs attention, check your visit details, and continue your adoption steps from one place.</p>
+                        <p class="text-gray-600 mt-2 max-w-2xl">See what needs attention, check your Home Visit details, and continue your adoption steps from one place.</p>
                     </div>
                     <div class="flex flex-wrap gap-3">
                         <a href="browse.html" class="inline-flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold">
@@ -97,7 +97,7 @@
                     </a>
                     <a href="appointment.html" class="rounded-xl border border-gray-200 p-4 hover:border-emerald-200 hover:bg-emerald-50/50 transition-colors">
                         <div class="flex items-center justify-between">
-                            <p class="text-sm font-medium text-gray-500">Visits</p>
+                            <p class="text-sm font-medium text-gray-500">Home Visits</p>
                             <i data-lucide="calendar-check" class="w-5 h-5 text-emerald-600"></i>
                         </div>
                         <p id="scheduledVisitsCount" class="text-3xl font-bold text-gray-950 mt-2">0</p>
@@ -168,23 +168,23 @@
                 </div>
             </div>
 
-            <aside class="bg-white border border-gray-200 rounded-xl shadow-sm p-6">
+            <aside id="nextHomeVisitCard" class="bg-white border border-gray-200 rounded-xl shadow-sm p-6">
                 <div class="flex items-center gap-3 mb-5">
                     <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                         <i data-lucide="calendar-days" class="w-6 h-6"></i>
                     </div>
                     <div>
-                        <h2 class="text-xl font-bold text-gray-950">Next Visit</h2>
-                        <p class="text-sm text-gray-500">Home or shelter appointment</p>
+                        <h2 class="text-xl font-bold text-gray-950">Next Home Visit</h2>
+                        <p class="text-sm text-gray-500">Shelter staff home evaluation</p>
                     </div>
                 </div>
                 <div class="space-y-4">
                     <div>
                         <p class="text-sm text-gray-500">Schedule</p>
-                        <p id="upcomingVisitDate" class="font-semibold text-gray-950">No scheduled visit yet</p>
+                        <p id="upcomingVisitDate" class="font-semibold text-gray-950">No scheduled Home Visit yet</p>
                     </div>
                     <div>
-                        <p class="text-sm text-gray-500">Location</p>
+                        <p class="text-sm text-gray-500">Home Visit Address</p>
                         <p id="upcomingVisitLocation" class="font-semibold text-gray-950">Schedule will appear here</p>
                     </div>
                     <div>
@@ -231,6 +231,37 @@
         </div>
     </div>
 
+    <div id="handoverRescheduleModal" class="hidden fixed inset-0 z-[130] flex items-center justify-center bg-black/50 px-4 py-8">
+        <div class="w-full max-w-lg max-h-full overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+            <h2 class="text-2xl font-bold text-gray-950">Request Another Handover Schedule</h2>
+            <p id="handoverCurrentProposal" class="mt-2 text-sm text-gray-600"></p>
+            <p class="mt-5 text-sm font-semibold text-gray-800">Preferred Handover Times *</p>
+            <div class="mt-2 rounded-xl border border-gray-200 bg-gray-50 p-4">
+                <p class="font-semibold text-gray-900">Option 1</p>
+                <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label class="text-sm font-medium text-gray-700">Preferred Date<input id="handoverOption1Date" type="date" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></label>
+                    <label class="text-sm font-medium text-gray-700">Preferred Time<input id="handoverOption1Time" type="time" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></label>
+                </div>
+            </div>
+            <div id="handoverOption2" class="hidden mt-3 rounded-xl border border-gray-200 bg-gray-50 p-4">
+                <div class="flex items-center justify-between gap-3"><p class="font-semibold text-gray-900">Option 2</p><button id="removeHandoverOptionBtn" type="button" class="text-sm font-semibold text-red-600">Remove</button></div>
+                <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label class="text-sm font-medium text-gray-700">Preferred Date<input id="handoverOption2Date" type="date" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></label>
+                    <label class="text-sm font-medium text-gray-700">Preferred Time<input id="handoverOption2Time" type="time" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></label>
+                </div>
+            </div>
+            <button id="addHandoverOptionBtn" type="button" class="mt-3 text-sm font-semibold text-blue-700">+ Add second preferred time</button>
+            <label class="mt-5 block text-sm font-semibold text-gray-800">Reason / Notes (optional)
+                <textarea id="handoverRescheduleNotes" rows="3" maxlength="500" class="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2"></textarea>
+            </label>
+            <p id="handoverRescheduleError" class="hidden mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700"></p>
+            <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <button id="keepHandoverProposalBtn" type="button" class="rounded-xl border border-gray-300 px-4 py-2 font-semibold text-gray-700">Keep Current Proposal</button>
+                <button id="submitHandoverRescheduleBtn" type="button" class="rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-50">Request New Schedule</button>
+            </div>
+        </div>
+    </div>
+
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js";
         import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js";
@@ -244,12 +275,14 @@
             where,
             limit,
             getDocs,
+            addDoc,
             serverTimestamp,
             writeBatch
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { firebaseConfig } from "../firebase-config.js";
         import { calculateProfileCompletion } from "./profile-completion.mjs";
         import { showFeedbackMessage } from "./feedback-dialog.mjs";
+        import { confirmHandoverAtomically, isWorkflowConflict, requestHandoverRescheduleAtomically } from "../admin/firestore-workflows.mjs";
 
 
         const app = initializeApp(firebaseConfig);
@@ -274,6 +307,7 @@
         const applicationStatusBadge = document.getElementById("applicationStatusBadge");
         const applicationTimeline = document.getElementById("applicationTimeline");
         const adoptionStatusPanel = document.getElementById("adoptionStatusPanel");
+        const nextHomeVisitCard = document.getElementById("nextHomeVisitCard");
         const upcomingVisitDate = document.getElementById("upcomingVisitDate");
         const upcomingVisitLocation = document.getElementById("upcomingVisitLocation");
         const upcomingVisitNote = document.getElementById("upcomingVisitNote");
@@ -281,9 +315,21 @@
         const notificationsPanel = document.getElementById("notificationsPanel");
         const notificationsList = document.getElementById("notificationsList");
         const recommendedPetsGrid = document.getElementById("recommendedPetsGrid");
+        const handoverRescheduleModal = document.getElementById("handoverRescheduleModal");
+        const handoverCurrentProposal = document.getElementById("handoverCurrentProposal");
+        const handoverOption2 = document.getElementById("handoverOption2");
+        const addHandoverOptionBtn = document.getElementById("addHandoverOptionBtn");
+        const removeHandoverOptionBtn = document.getElementById("removeHandoverOptionBtn");
+        const keepHandoverProposalBtn = document.getElementById("keepHandoverProposalBtn");
+        const submitHandoverRescheduleBtn = document.getElementById("submitHandoverRescheduleBtn");
+        const handoverRescheduleNotes = document.getElementById("handoverRescheduleNotes");
+        const handoverRescheduleError = document.getElementById("handoverRescheduleError");
 
         let adopterNotifications = [];
         let markingNotificationsRead = false;
+        let currentUser = null;
+        let currentHandoverAdoption = null;
+        let handoverActionBusy = false;
 
         function hideLoading() {
             dashboardLoading.classList.add("hidden");
@@ -298,7 +344,11 @@
         }
 
         function normalizeStatus(status) {
-            return String(status || "pending").trim().toLowerCase();
+            const normalized = String(status || "pending").trim().toLowerCase().replaceAll(" ", "_");
+            if (normalized === "under_review") return "reviewing";
+            if (normalized === "visit_scheduled") return "home_visit_scheduled";
+            if (normalized === "visit_completed") return "home_visit_completed";
+            return normalized;
         }
 
         function timestampMillis(value) {
@@ -349,12 +399,12 @@
             const labels = {
                 pending: "Pending Review",
                 reviewing: "Under Review",
-                "under review": "Under Review",
-                "visit scheduled": "Visit Scheduled",
-                "visit completed": "Visit Completed",
-                "reschedule requested": "Reschedule Requested",
-                "cancel requested": "Cancel Requested",
-                scheduled: "Visit Scheduled",
+                home_visit_scheduled: "Home Visit Scheduled",
+                home_visit_completed: "Home Visit Completed",
+                reschedule_requested: "Reschedule Requested",
+                cancel_requested: "Cancellation Requested",
+                proposed: "Home Visit Proposed",
+                scheduled: "Home Visit Scheduled",
                 approved: "Approved",
                 rejected: "Rejected",
                 cancelled: "Cancelled",
@@ -366,7 +416,7 @@
 
         function applicationBadgeClass(status) {
             const normalized = normalizeStatus(status);
-            if (normalized === "approved" || normalized === "visit completed") {
+            if (normalized === "approved" || normalized === "home_visit_completed") {
                 return "px-4 py-2 rounded-full bg-green-50 text-green-700 text-sm font-semibold";
             }
             if (normalized === "rejected" || normalized === "cancelled") {
@@ -375,7 +425,7 @@
             if (normalized === "withdrawn") {
                 return "px-4 py-2 rounded-full bg-slate-100 text-slate-700 text-sm font-semibold";
             }
-            if (normalized === "reviewing" || normalized === "under review" || normalized === "visit scheduled" || normalized === "scheduled") {
+            if (normalized === "reviewing" || normalized === "home_visit_scheduled" || normalized === "scheduled" || normalized === "proposed") {
                 return "px-4 py-2 rounded-full bg-blue-50 text-blue-600 text-sm font-semibold";
             }
             return "px-4 py-2 rounded-full bg-yellow-50 text-yellow-700 text-sm font-semibold";
@@ -497,7 +547,7 @@
             lucide.createIcons();
         }
 
-        function updateApplicationStatus(applications) {
+        function updateApplicationStatus(applications, appointments) {
             const activeApplications = applications.filter((app) => {
                 const status = normalizeStatus(app.status);
                 return !["approved", "rejected", "cancelled", "withdrawn"].includes(status);
@@ -530,6 +580,11 @@
             }
 
             const latest = sortedApplications[0];
+            const relatedAppointments = appointments.filter((appointment) =>
+                appointment.applicationId === latest.id || appointment.id === latest.activeAppointmentId
+            ).sort((a, b) => timestampMillis(b.updatedAt || b.scheduledAt || b.date) - timestampMillis(a.updatedAt || a.scheduledAt || a.date));
+            const latestAppointment = relatedAppointments[0] || null;
+            const visitStatus = normalizeStatus(latestAppointment?.status);
             const normalizedStatus = normalizeStatus(latest.status);
             const status = latest.status || "pending";
             const petName = latest.petName || "your selected pet";
@@ -566,16 +621,49 @@
                     title: "Waiting for Shelter Review",
                     text: "The shelter has not marked this application as reviewing yet."
                 });
-            } else if (normalizedStatus === "reviewing" || normalizedStatus === "under review") {
-                steps.push({
-                    state: "current",
-                    icon: "clock",
-                    title: "Shelter Review",
-                    text: updatedDate
-                        ? `The shelter marked this application under review on ${updatedDate}.`
-                        : "The shelter team is reviewing your application."
-                });
-            } else if (normalizedStatus === "visit scheduled" || normalizedStatus === "scheduled") {
+            } else if (normalizedStatus === "reviewing") {
+                if (visitStatus === "proposed") {
+                    steps.push({
+                        state: "current",
+                        icon: "bell-ring",
+                        title: "Action Required: Home Visit Schedule Proposed",
+                        text: `${formatDateTime(latestAppointment.scheduledAt || latestAppointment.date)}. Please confirm whether this schedule works.`,
+                        actions: `<div class="mt-3 flex flex-wrap gap-2">
+                            <a href="appointment.html" class="rounded-lg bg-green-600 px-3 py-2 text-sm font-semibold text-white hover:bg-green-700">Confirm Schedule</a>
+                            <a href="appointment.html" class="rounded-lg border border-blue-300 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">Request Another Schedule</a>
+                        </div>`
+                    });
+                } else if (["reschedule_requested", "cancel_requested"].includes(visitStatus)) {
+                    steps.push({
+                        state: "current",
+                        icon: "clock",
+                        title: "Home Visit Change Requested",
+                        text: "HALAS is reviewing your request. Your application remains active, and no action is required right now."
+                    });
+                } else if (latest.homeVisitAvailabilityStatus === "requested") {
+                    steps.push({
+                        state: "current",
+                        icon: "calendar-plus",
+                        title: "Next Step: Provide Home Visit Availability",
+                        text: "Your application passed the initial review. Provide 2–3 current dates and times for the Home Evaluation.",
+                        actions: `<a href="application.html" class="mt-3 inline-flex rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700">Provide Availability</a>`
+                    });
+                } else if (latest.homeVisitAvailabilityStatus === "submitted") {
+                    steps.push({
+                        state: "current",
+                        icon: "calendar-check",
+                        title: "Home Visit Availability Submitted",
+                        text: "HALAS is arranging your Home Visit. No action is required from you right now."
+                    });
+                } else {
+                    steps.push({
+                        state: "current",
+                        icon: "clock",
+                        title: "Application Under Review",
+                        text: "HALAS is currently reviewing your application. No action is required right now; we will notify you when the next step is available."
+                    });
+                }
+            } else if (normalizedStatus === "home_visit_scheduled" || normalizedStatus === "scheduled") {
                 steps.push({
                     state: "complete",
                     icon: completedIcon,
@@ -585,10 +673,13 @@
                 steps.push({
                     state: "current",
                     icon: "calendar-check",
-                    title: "Visit Scheduled",
-                    text: "A visit has been scheduled. Check your appointments for the visit details."
+                    title: "Home Visit Scheduled",
+                    text: latestAppointment
+                        ? `${formatDateTime(latestAppointment.scheduledAt || latestAppointment.date)}. Please ensure an adult household member is available during the Home Evaluation.`
+                        : "Your home evaluation is confirmed. Please ensure an adult household member is available.",
+                    actions: `<a href="appointment.html" class="mt-3 inline-flex rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700">View Home Visit Details</a>`
                 });
-            } else if (normalizedStatus === "visit completed") {
+            } else if (normalizedStatus === "home_visit_completed") {
                 steps.push({
                     state: "complete",
                     icon: completedIcon,
@@ -598,16 +689,14 @@
                 steps.push({
                     state: "complete",
                     icon: "calendar-check",
-                    title: "Visit Completed",
-                    text: updatedDate
-                        ? `Your visit was marked completed on ${updatedDate}.`
-                        : "Your visit has been completed."
+                    title: "Home Evaluation Completed",
+                    text: "HALAS has completed the Home Evaluation. Your application is awaiting the shelter's final decision. No action is required right now."
                 });
                 steps.push({
                     state: "current",
                     icon: "clock",
                     title: "Final Decision Pending",
-                    text: "The shelter will approve or reject the application after the completed visit."
+                    text: "The shelter will make the final application decision after reviewing the suitable Home Evaluation."
                 });
             } else if (normalizedStatus === "approved") {
                 steps.push({
@@ -666,6 +755,7 @@
                         <div>
                             <h3 class="font-semibold text-gray-900">${escapeHtml(step.title)}</h3>
                             <p class="text-gray-600 text-sm">${escapeHtml(step.text)}</p>
+                            ${step.actions || ""}
                         </div>
                     </div>
                 `;
@@ -698,6 +788,8 @@
             if (!adoptions.length) {
                 adoptionStatusPanel.classList.add("hidden");
                 adoptionStatusPanel.replaceChildren();
+                currentHandoverAdoption = null;
+                nextHomeVisitCard.classList.remove("hidden");
                 return;
             }
 
@@ -709,24 +801,29 @@
             const application = applications.find((item) => item.id === adoption.applicationId);
             const petName = application?.petName || "your pet";
             const status = normalizeStatus(adoption.status);
-            const handoverDate = formatDateTime(adoption.handoverDate);
+            const handoverStatus = normalizeStatus(adoption.handoverStatus || "not_scheduled");
+            const handoverDate = formatDateTime(adoption.handoverScheduledAt || adoption.handoverDate);
             const completedDate = formatDateTime(adoption.completedAt);
             const cancelledDate = formatDateTime(adoption.cancelledAt);
+            currentHandoverAdoption = null;
+            nextHomeVisitCard.classList.remove("hidden");
 
             let icon = "clock";
             let iconClass = "bg-indigo-50 text-indigo-600";
             let badgeClass = "bg-indigo-50 text-indigo-700";
             let badge = "Pending Handover";
             let title = `${petName} is reserved for you`;
-            let message = handoverDate
-                ? `Your handover is scheduled for ${handoverDate}.`
-                : "Your application is approved. The shelter will contact you to schedule the handover.";
+            let eyebrow = "Next Step: Adoption Handover";
+            let message = "HALAS is preparing your final handover schedule. No action is required from you right now.";
+            let details = "";
+            let actions = "";
 
             if (status === "completed") {
                 icon = "badge-check";
                 iconClass = "bg-green-50 text-green-600";
                 badgeClass = "bg-green-50 text-green-700";
                 badge = "Adoption Completed";
+                eyebrow = "Adoption Completed";
                 title = `${petName} has been adopted`;
                 message = completedDate
                     ? `The adoption was completed on ${completedDate}.`
@@ -736,13 +833,51 @@
                 iconClass = "bg-red-50 text-red-600";
                 badgeClass = "bg-red-50 text-red-700";
                 badge = "Adoption Cancelled";
+                eyebrow = "Adoption Cancelled";
                 title = `The adoption for ${petName} was cancelled`;
                 message = cancelledDate
                     ? `The adoption was cancelled on ${cancelledDate}.`
                     : "This adoption was cancelled before handover.";
-            } else if (status === "pending_handover" && handoverDate) {
-                icon = "calendar-clock";
-                badge = "Handover Scheduled";
+            } else if (status === "pending_handover") {
+                currentHandoverAdoption = adoption;
+                nextHomeVisitCard.classList.add("hidden");
+                if (handoverStatus === "proposed") {
+                    icon = "calendar-clock";
+                    badge = "Awaiting Confirmation";
+                    eyebrow = "Action Required";
+                    title = "Handover Schedule Proposed";
+                    message = "Please confirm whether this schedule works.";
+                    details = `
+                        <div class="mt-4 grid gap-3 rounded-xl border border-indigo-100 bg-white p-4 sm:grid-cols-2">
+                            <div><p class="text-xs font-semibold uppercase text-gray-500">Date and Time</p><p class="font-semibold text-gray-950">${escapeHtml(handoverDate)}</p></div>
+                            <div><p class="text-xs font-semibold uppercase text-gray-500">Location</p><p class="font-semibold text-gray-950">${escapeHtml(adoption.handoverLocation || "HALAS Shelter")}</p></div>
+                            ${adoption.handoverInstructions ? `<div class="sm:col-span-2"><p class="text-xs font-semibold uppercase text-gray-500">Instructions</p><p class="text-sm text-gray-700">${escapeHtml(adoption.handoverInstructions)}</p></div>` : ""}
+                        </div>`;
+                    actions = `
+                        <div class="mt-4 flex flex-wrap gap-3">
+                            <button type="button" data-handover-action="confirm" class="rounded-xl bg-green-600 px-4 py-2.5 font-semibold text-white">Confirm Handover</button>
+                            <button type="button" data-handover-action="reschedule" class="rounded-xl border border-blue-200 px-4 py-2.5 font-semibold text-blue-700">Request Another Schedule</button>
+                        </div>`;
+                } else if (handoverStatus === "scheduled") {
+                    icon = "calendar-check";
+                    badge = "Handover Scheduled";
+                    eyebrow = "Handover Scheduled";
+                    title = `${petName}'s handover is confirmed`;
+                    message = "Please arrive on time and follow the handover instructions provided by HALAS.";
+                    details = `
+                        <div class="mt-4 grid gap-3 rounded-xl border border-indigo-100 bg-white p-4 sm:grid-cols-2">
+                            <div><p class="text-xs font-semibold uppercase text-gray-500">Date and Time</p><p class="font-semibold text-gray-950">${escapeHtml(handoverDate)}</p></div>
+                            <div><p class="text-xs font-semibold uppercase text-gray-500">Location</p><p class="font-semibold text-gray-950">${escapeHtml(adoption.handoverLocation || "HALAS Shelter")}</p></div>
+                            ${adoption.handoverInstructions ? `<div class="sm:col-span-2"><p class="text-xs font-semibold uppercase text-gray-500">Instructions</p><p class="text-sm text-gray-700">${escapeHtml(adoption.handoverInstructions)}</p></div>` : ""}
+                        </div>`;
+                    actions = `<a href="adoption-history.html" class="mt-4 inline-flex rounded-xl border border-indigo-200 px-4 py-2.5 font-semibold text-indigo-700">View Handover Details</a>`;
+                } else if (handoverStatus === "reschedule_requested") {
+                    icon = "calendar-sync";
+                    badge = "New Schedule Requested";
+                    eyebrow = "New Handover Schedule Requested";
+                    title = "HALAS has been notified";
+                    message = `Your adoption remains approved and ${petName} remains reserved for you. You will be notified when another handover schedule is proposed.`;
+                }
             }
 
             adoptionStatusPanel.classList.remove("hidden");
@@ -754,9 +889,11 @@
                                 <i data-lucide="${icon}" class="w-5 h-5"></i>
                             </div>
                             <div>
-                                <p class="text-xs uppercase tracking-wide text-gray-500 font-semibold">Adoption Status</p>
+                                <p class="text-xs uppercase tracking-wide text-gray-500 font-semibold">${escapeHtml(eyebrow)}</p>
                                 <h3 class="font-bold text-gray-950 mt-1">${escapeHtml(title)}</h3>
                                 <p class="text-sm text-gray-600 mt-1">${escapeHtml(message)}</p>
+                                ${details}
+                                ${actions}
                             </div>
                         </div>
                         <span class="self-start px-3 py-1 rounded-full text-xs font-semibold ${badgeClass}">${escapeHtml(badge)}</span>
@@ -765,6 +902,141 @@
             `;
             lucide.createIcons();
         }
+
+        function handoverOption(number) {
+            return {
+                date: document.getElementById(`handoverOption${number}Date`).value,
+                preferredTime: document.getElementById(`handoverOption${number}Time`).value
+            };
+        }
+
+        function validateHandoverReplacementOptions() {
+            const options = [handoverOption(1)];
+            if (!handoverOption2.classList.contains("hidden")) options.push(handoverOption(2));
+            for (const option of options) {
+                if (!option.date || !option.preferredTime) {
+                    throw new Error("Complete the Preferred Date and Preferred Time for every option.");
+                }
+                const preferredAt = new Date(`${option.date}T${option.preferredTime}`);
+                if (Number.isNaN(preferredAt.getTime()) || preferredAt.getTime() <= Date.now()) {
+                    throw new Error("Each preferred handover time must be in the future.");
+                }
+            }
+            if (options.length === 2 && options[0].date === options[1].date
+                && options[0].preferredTime === options[1].preferredTime) {
+                throw new Error("Preferred handover times must be different.");
+            }
+            return options;
+        }
+
+        function closeHandoverRescheduleModal() {
+            if (handoverActionBusy) return;
+            handoverRescheduleModal.classList.add("hidden");
+        }
+
+        function openHandoverRescheduleModal() {
+            if (!currentHandoverAdoption || normalizeStatus(currentHandoverAdoption.handoverStatus) !== "proposed") return;
+            handoverCurrentProposal.textContent = `Current proposal: ${formatDateTime(currentHandoverAdoption.handoverScheduledAt || currentHandoverAdoption.handoverDate)} at ${currentHandoverAdoption.handoverLocation || "HALAS Shelter"}.`;
+            handoverRescheduleError.classList.add("hidden");
+            handoverRescheduleNotes.value = "";
+            handoverOption2.classList.add("hidden");
+            addHandoverOptionBtn.classList.remove("hidden");
+            for (const id of ["handoverOption1Date", "handoverOption1Time", "handoverOption2Date", "handoverOption2Time"]) {
+                document.getElementById(id).value = "";
+            }
+            const today = new Date();
+            const localToday = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+            document.getElementById("handoverOption1Date").min = localToday;
+            document.getElementById("handoverOption2Date").min = localToday;
+            handoverRescheduleModal.classList.remove("hidden");
+        }
+
+        async function notifyAdminOfHandover(title, message, adoption) {
+            try {
+                await addDoc(collection(db, "notifications"), {
+                    userId: currentUser.uid,
+                    audience: "admin",
+                    title,
+                    message,
+                    type: "adoption",
+                    status: "unread",
+                    applicationId: adoption.applicationId,
+                    petId: adoption.petId,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                });
+            } catch (error) {
+                console.warn("Handover notification could not be sent:", error);
+            }
+        }
+
+        adoptionStatusPanel.addEventListener("click", async (event) => {
+            const actionButton = event.target.closest("[data-handover-action]");
+            if (!actionButton || handoverActionBusy || !currentUser || !currentHandoverAdoption) return;
+            if (actionButton.dataset.handoverAction === "reschedule") {
+                openHandoverRescheduleModal();
+                return;
+            }
+            if (actionButton.dataset.handoverAction !== "confirm") return;
+            try {
+                handoverActionBusy = true;
+                actionButton.disabled = true;
+                const adoption = await confirmHandoverAtomically(db, currentHandoverAdoption.id, currentUser.uid);
+                await notifyAdminOfHandover("Handover Confirmed", "The adopter confirmed the proposed handover schedule.", adoption);
+                showFeedbackMessage("Handover confirmed. Your adoption remains approved and the pet remains reserved until the physical handover.", { title: "Handover Scheduled", tone: "green" });
+                await loadDashboard(currentUser);
+            } catch (error) {
+                console.error("Handover confirmation error:", error);
+                showFeedbackMessage(isWorkflowConflict(error) ? error.message : "Unable to confirm the handover schedule.");
+            } finally {
+                handoverActionBusy = false;
+                actionButton.disabled = false;
+            }
+        });
+
+        addHandoverOptionBtn.addEventListener("click", () => {
+            handoverOption2.classList.remove("hidden");
+            addHandoverOptionBtn.classList.add("hidden");
+        });
+        removeHandoverOptionBtn.addEventListener("click", () => {
+            handoverOption2.classList.add("hidden");
+            addHandoverOptionBtn.classList.remove("hidden");
+            for (const id of ["handoverOption2Date", "handoverOption2Time"]) document.getElementById(id).value = "";
+        });
+        keepHandoverProposalBtn.addEventListener("click", closeHandoverRescheduleModal);
+        submitHandoverRescheduleBtn.addEventListener("click", async () => {
+            if (handoverActionBusy || !currentUser || !currentHandoverAdoption) return;
+            let replacementAvailability;
+            try {
+                replacementAvailability = validateHandoverReplacementOptions();
+            } catch (error) {
+                handoverRescheduleError.textContent = error.message;
+                handoverRescheduleError.classList.remove("hidden");
+                return;
+            }
+            try {
+                handoverActionBusy = true;
+                submitHandoverRescheduleBtn.disabled = true;
+                const adoption = await requestHandoverRescheduleAtomically(
+                    db,
+                    currentHandoverAdoption.id,
+                    currentUser.uid,
+                    replacementAvailability,
+                    handoverRescheduleNotes.value
+                );
+                await notifyAdminOfHandover("Handover Reschedule Requested", "The adopter requested another handover schedule and provided replacement availability.", adoption);
+                handoverRescheduleModal.classList.add("hidden");
+                showFeedbackMessage("HALAS has been notified. Your adoption remains approved and the pet remains reserved for you.", { title: "New Handover Schedule Requested", tone: "green" });
+                await loadDashboard(currentUser);
+            } catch (error) {
+                console.error("Handover reschedule error:", error);
+                handoverRescheduleError.textContent = isWorkflowConflict(error) ? error.message : "Unable to request another handover schedule.";
+                handoverRescheduleError.classList.remove("hidden");
+            } finally {
+                handoverActionBusy = false;
+                submitHandoverRescheduleBtn.disabled = false;
+            }
+        });
 
         function updateNotificationBadge(count) {
             notificationsCount.textContent = count > 99 ? "99+" : count;
@@ -809,16 +1081,18 @@
             scheduledVisitsCount.textContent = appointments.length;
 
             if (!appointments.length) {
-                upcomingVisitDate.textContent = "No scheduled visit yet";
-                upcomingVisitLocation.textContent = "Schedule will appear here";
-                upcomingVisitNote.textContent = "You will be notified once a visit is scheduled.";
+                upcomingVisitDate.textContent = "No active Home Visit yet";
+                upcomingVisitLocation.textContent = "A proposal will appear here";
+                upcomingVisitNote.textContent = "You will be notified when HALAS proposes a home-evaluation schedule.";
                 return;
             }
 
             const visit = appointments[0];
-            upcomingVisitDate.textContent = visit.scheduleText || visit.date || "Visit scheduled";
-            upcomingVisitLocation.textContent = visit.location || "HALAS Shelter Office";
-            upcomingVisitNote.textContent = visit.note || "Check the visit location and any shelter instructions before the appointment.";
+            upcomingVisitDate.textContent = visit.scheduleText || visit.date || "Home Visit schedule";
+            upcomingVisitLocation.textContent = visit.homeVisitAddressSnapshot || visit.location || "Confirmed residential address";
+            upcomingVisitNote.textContent = normalizeStatus(visit.status) === "proposed"
+                ? "HALAS proposed this schedule. Open Home Visits to confirm it or request another time."
+                : visit.note || "HALAS staff will conduct the evaluation at the confirmed residential address.";
         }
 
         async function loadDashboard(user) {
@@ -879,12 +1153,13 @@
             const unreadNotifications = adopterNotifications.filter((item) => String(item.status || "unread").toLowerCase() === "unread");
             updateNotificationBadge(unreadNotifications.length);
 
-            updateApplicationStatus(applications);
+            updateApplicationStatus(applications, appointments);
             updateAdoptionStatus(adoptions, applications);
             const activeAppointments = appointments.filter((visit) => [
+                "proposed",
                 "scheduled",
-                "reschedule requested",
-                "cancel requested"
+                "reschedule_requested",
+                "cancel_requested"
             ].includes(normalizeStatus(visit.status)));
             updateUpcomingVisit(activeAppointments);
             renderNotifications(adopterNotifications);
@@ -895,6 +1170,7 @@
 
         onAuthStateChanged(auth, async (user) => {
             if (!user) {
+                currentUser = null;
                 window.location.replace("../login.html");
                 return;
             }
@@ -908,6 +1184,7 @@
             }
 
             try {
+                currentUser = user;
                 await loadDashboard(user);
             } catch (error) {
                 console.error("Dashboard loading error:", error);

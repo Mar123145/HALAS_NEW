@@ -17,7 +17,8 @@ test("pending handover rows resolve existing pet and adopter details and link to
 
     assert.match(dashboard, /applications\.find\(\(item\) => item\.id === adoption\.applicationId\)/);
     assert.match(dashboard, /pets\.find\(\(item\) => item\.id === adoption\.petId\)/);
-    assert.match(dashboard, /adoption\.handoverDate \? formatDateTime\(adoption\.handoverDate\) : "Not Scheduled"/);
+    assert.match(dashboard, /adoption\.handoverScheduledAt \|\| adoption\.handoverDate/);
+    assert.match(dashboard, /adoption\.handoverStatus \|\| "not_scheduled"/);
     assert.match(dashboard, /application-details\.html\?id=\$\{encodeURIComponent\(adoption\.applicationId\)\}/);
     assert.match(dashboard, /escapeHtml\(petName\)/);
     assert.match(dashboard, /escapeHtml\(adopterName\)/);

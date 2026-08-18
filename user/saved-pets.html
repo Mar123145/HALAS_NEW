@@ -183,6 +183,7 @@
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { auth, db } from "../firebase-app.js";
         import { isPetAvailableForApplication } from "../admin/firestore-workflows.mjs";
+        import { applicationCtaState } from "./application-cta.mjs";
         import { showFeedbackMessage } from "./feedback-dialog.mjs";
 
         const logoutBtn = document.getElementById("logoutBtn");
@@ -204,7 +205,7 @@
 
         let currentUser = null;
         let savedPets = [];
-        let activeApplicationsByPetId = new Map();
+        let applicationsByPetId = new Map();
         let confirmResolver = null;
 
         function normalizeStatus(status) {
@@ -263,24 +264,18 @@
             return `<span class="px-3 py-1 bg-yellow-50 text-yellow-700 text-sm font-semibold rounded-full">${escapeHtml(status || "Pending")}</span>`;
         }
 
-        function isClosedApplication(status) {
-            return ["approved", "rejected", "cancelled", "adopted"].includes(String(status || "").trim().toLowerCase());
-        }
-
-        async function loadActiveApplications() {
+        async function loadApplications() {
             const applicationsQuery = query(
                 collection(db, "applications"),
                 where("userId", "==", currentUser.uid)
             );
             const snapshot = await getDocs(applicationsQuery);
 
-            activeApplicationsByPetId = new Map();
+            applicationsByPetId = new Map();
             snapshot.docs.forEach((docSnap) => {
                 const data = docSnap.data();
                 const petId = String(data.petId || "");
-                if (petId && !isClosedApplication(data.status)) {
-                    activeApplicationsByPetId.set(petId, { id: docSnap.id, ...data });
-                }
+                if (petId) applicationsByPetId.set(petId, { id: docSnap.id, ...data });
             });
         }
 
@@ -427,13 +422,19 @@
                         : pet.status || pet.petStatus || "Unavailable";
                 const description = pet.description || pet.about || "No description has been added yet.";
                 const imageUrl = pet.imageUrl;
-                const existingApplication = activeApplicationsByPetId.get(String(petId || ""));
+                const existingApplication = applicationsByPetId.get(String(petId || ""));
                 const canApply = pet.availabilityVerified === true && isPetAvailableForApplication(pet);
-                const applicationAction = existingApplication
+                const ctaState = applicationCtaState(existingApplication, canApply);
+                const applicationAction = ctaState === "historical"
+                    ? `<div>
+                        <p class="mb-2 text-sm font-semibold text-gray-700">Previous Application</p>
+                        <a href="application.html" class="inline-flex items-center justify-center px-6 py-3 bg-gray-900 hover:bg-gray-800 text-white font-medium rounded-xl transition-colors">View Application</a>
+                      </div>`
+                    : ctaState === "active"
                     ? `<a href="application.html" class="inline-flex items-center justify-center px-6 py-3 bg-gray-900 hover:bg-gray-800 text-white font-medium rounded-xl transition-colors">
                         View Application
                       </a>`
-                    : canApply
+                    : ctaState === "start"
                         ? `<a href="apply.html?petId=${encodedPetId}" class="inline-flex items-center justify-center px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl transition-colors">
                         Apply for Adoption
                       </a>`
@@ -557,7 +558,7 @@
             currentUser = user;
 
             try {
-                await Promise.all([loadSavedPets(), loadActiveApplications()]);
+                await Promise.all([loadSavedPets(), loadApplications()]);
                 renderPage();
             } catch (error) {
                 console.error("Saved pets load error:", error);

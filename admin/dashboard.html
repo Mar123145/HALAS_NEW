@@ -20,7 +20,7 @@
                 <button type="button" data-admin-tab="applications" onclick="switchTab('applications')" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Applications</button>
                 <button type="button" data-admin-tab="profiles" onclick="switchTab('profiles')" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Private Profiles</button>
                 <button type="button" data-admin-tab="pets" onclick="switchTab('pets')" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Public Listings</button>
-                <button type="button" data-admin-tab="visits" onclick="switchTab('visits')" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Visits</button>
+                <button type="button" data-admin-tab="visits" onclick="switchTab('visits')" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Home Visits</button>
                 <a href="messages.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Messages</a>
                 <button id="logoutBtn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl"><i data-lucide="log-out" class="w-4 h-4"></i>Log Out</button>
             </div>
@@ -101,9 +101,9 @@
                     <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 border-l-4 border-l-indigo-600">
                         <div class="flex items-start justify-between">
                             <div>
-                                <p class="text-sm text-gray-500 mb-2">Scheduled Visits</p>
+                                <p class="text-sm text-gray-500 mb-2">Scheduled Home Visits</p>
                                 <p id="scheduledVisitsCount" class="text-3xl font-bold text-gray-900">0</p>
-                                <p class="text-xs text-gray-500 mt-2">Home or shelter visits</p>
+                                <p class="text-xs text-gray-500 mt-2">Confirmed or proposed staff home evaluations</p>
                             </div>
                             <i data-lucide="calendar-check" class="w-8 h-8 text-indigo-200"></i>
                         </div>
@@ -187,8 +187,8 @@
                                 <option value="all">All Status</option>
                                 <option value="pending">Pending Listing Review</option>
                                 <option value="reviewing">Reviewing</option>
-                                <option value="visit scheduled">Visit Scheduled</option>
-                                <option value="visit completed">Visit Completed</option>
+                                <option value="home_visit_scheduled">Home Visit Scheduled</option>
+                                <option value="home_visit_completed">Home Visit Completed</option>
                                 <option value="approved">Approved</option>
                                 <option value="rejected">Rejected</option>
                                 <option value="withdrawn">Withdrawn</option>
@@ -277,12 +277,12 @@
                 <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
                     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
                         <div>
-                            <h2 class="text-2xl font-bold text-gray-900">Home Visits and Appointments</h2>
-                            <p class="text-gray-500">Monitor scheduled adopter visits and home assessments.</p>
+                            <h2 class="text-2xl font-bold text-gray-900">Home Visits</h2>
+                            <p class="text-gray-500">Monitor proposals, confirmed schedules, change requests, and Home Evaluations.</p>
                         </div>
                         <a href="schedule-visit.html" class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors">
                             <i data-lucide="calendar-plus" class="w-4 h-4"></i>
-                            Schedule Visit
+                            Propose Home Visit
                         </a>
                     </div>
 
@@ -323,7 +323,7 @@
         <div class="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
             <h2 id="listingTitle" class="text-2xl font-bold text-gray-900">Publish for Adoption</h2>
             <p id="listingText" class="text-gray-600 mt-2"></p>
-            <p class="mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800">Adopter-facing profile details—including weight, health information, rescue date, previous-owner background, behavior, and care notes—are synchronized automatically. Do not include personal contact details or private staff notes in these public-facing fields.</p>
+            <p class="mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800">Adopter-facing profile details—including weight, public health information, rescue date, behavior, and care notes—are synchronized automatically. Previous-owner information remains private in the admin animal profile.</p>
             <label for="listingDescriptionInput" class="block text-sm font-semibold text-gray-700 mt-5">Public adoption description <span class="font-normal text-gray-400">(optional)</span></label>
             <textarea id="listingDescriptionInput" maxlength="2000" rows="5" class="mt-2 w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Add a friendly public description for adopters."></textarea>
             <div class="grid grid-cols-2 gap-3 mt-6">
@@ -602,7 +602,11 @@
         }
 
         function normalizeStatus(status, fallback = "pending") {
-            return String(status || fallback).trim().toLowerCase();
+            const normalized = String(status || fallback).trim().toLowerCase().replaceAll(" ", "_");
+            if (normalized === "under_review") return "reviewing";
+            if (normalized === "visit_scheduled") return "home_visit_scheduled";
+            if (normalized === "visit_completed") return "home_visit_completed";
+            return normalized;
         }
 
         function formatDate(value) {
@@ -640,7 +644,9 @@
         }
 
         function canScheduleVisit(app) {
-            return ["reviewing", "under review"].includes(normalizeStatus(app?.status));
+            return normalizeStatus(app?.status) === "reviewing"
+                && app?.homeVisitAvailabilityStatus === "submitted"
+                && app?.homeVisitAddressConfirmed === true;
         }
 
         function formatDateTime(value) {
@@ -713,7 +719,7 @@
 
         function badgeClass(status) {
             const normalized = normalizeStatus(status);
-            if (normalized === "approved" || normalized === "completed" || normalized === "adopted" || normalized === "visit completed") {
+            if (normalized === "approved" || normalized === "completed" || normalized === "adopted" || normalized === "home_visit_completed") {
                 return "bg-green-100 text-green-800";
             }
             if (normalized === "rejected" || normalized === "cancelled") {
@@ -722,7 +728,7 @@
             if (normalized === "withdrawn") {
                 return "bg-slate-200 text-slate-800";
             }
-            if (normalized === "reviewing" || normalized === "scheduled" || normalized === "visit scheduled") {
+            if (normalized === "reviewing" || normalized === "scheduled" || normalized === "home_visit_scheduled") {
                 return "bg-blue-100 text-blue-800";
             }
             if (normalized === "reserved" || normalized === "pending_handover") {
@@ -744,15 +750,18 @@
             ];
 
             if (status === "pending") {
-                buttons.push(`<button type="button" onclick="updateApplicationStatus('${appId}', 'reviewing')" class="px-3 py-1.5 border border-gray-300 hover:bg-gray-50 text-gray-700 text-sm font-medium rounded-xl transition-colors">Reviewing</button>`);
+                buttons.push(`<button type="button" onclick="updateApplicationStatus('${appId}', 'reviewing')" class="px-3 py-1.5 border border-gray-300 hover:bg-gray-50 text-gray-700 text-sm font-medium rounded-xl transition-colors">Start Review</button>`);
             }
 
             if (canScheduleVisit(app)) {
-                buttons.push(`<a href="schedule-visit.html?applicationId=${encodeURIComponent(app.id)}" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-xl transition-colors">Schedule Visit</a>`);
+                buttons.push(`<a href="schedule-visit.html?applicationId=${encodeURIComponent(app.id)}" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-xl transition-colors">Propose Home Visit</a>`);
             }
 
-            if (status === "visit completed") {
-                buttons.push(`<button type="button" onclick="updateApplicationStatus('${appId}', 'approved')" class="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-xl transition-colors">Approve</button>`);
+            if (status === "home_visit_completed") {
+                const evaluation = appointments.find((visit) => visit.id === app.activeAppointmentId);
+                if (normalizeStatus(evaluation?.status) === "completed" && normalizeStatus(evaluation?.evaluationResult) === "suitable") {
+                    buttons.push(`<button type="button" onclick="updateApplicationStatus('${appId}', 'approved')" class="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-xl transition-colors">Approve</button>`);
+                }
             }
 
             if (!["approved", "rejected", "cancelled", "withdrawn"].includes(status)) {
@@ -765,32 +774,33 @@
         function visitActionButtons(visit) {
             const status = normalizeStatus(visit.status || "scheduled");
             const visitId = escapeJsString(visit.id);
+            const applicationId = encodeURIComponent(visit.applicationId || "");
 
             if (status === "completed") {
-                return `<p class="text-sm text-green-700 font-medium">Visit completed. Final application decision can now be made.</p>`;
+                const result = normalizeStatus(visit.evaluationResult, "not_evaluated");
+                const nextAction = result === "follow_up"
+                    ? `<a href="schedule-visit.html?applicationId=${applicationId}" class="px-3 py-1.5 border border-indigo-300 text-indigo-700 hover:bg-indigo-50 text-sm font-medium rounded-xl">Propose Follow-up Visit</a>`
+                    : "";
+                return `<p class="text-sm text-green-700 font-medium">Home Evaluation: ${escapeHtml(result.replaceAll("_", " "))}</p>${nextAction}`;
             }
 
-            if (status === "cancelled") {
-                return `<p class="text-sm text-red-700 font-medium">Visit cancelled. Reschedule from the application if needed.</p>`;
+            if (["cancelled", "unable_to_complete"].includes(status)) {
+                return `<p class="text-sm text-red-700 font-medium">Home Visit ${escapeHtml(status.replaceAll("_", " "))}. The application remains active.</p><a href="schedule-visit.html?applicationId=${applicationId}" class="px-3 py-1.5 border border-indigo-300 text-indigo-700 hover:bg-indigo-50 text-sm font-medium rounded-xl">Propose Replacement</a>`;
             }
 
-            if (status === "reschedule requested") {
+            if (status === "reschedule_requested" || status === "cancel_requested") {
                 return `
-                    <button type="button" onclick="resolveVisitRequest('${visitId}', 'reschedule', 'approved')" class="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-xl">Approve Reschedule</button>
-                    <button type="button" onclick="resolveVisitRequest('${visitId}', 'reschedule', 'rejected')" class="px-3 py-1.5 border border-red-300 text-red-600 hover:bg-red-50 text-sm font-medium rounded-xl">Reject Request</button>
+                    <a href="schedule-visit.html?applicationId=${applicationId}" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-xl">Propose Another Schedule</a>
+                    <a href="home-evaluation.html?appointmentId=${encodeURIComponent(visit.id)}" class="px-3 py-1.5 border border-red-300 text-red-600 hover:bg-red-50 text-sm font-medium rounded-xl">Close Home Visit</a>
                 `;
             }
 
-            if (status === "cancel requested") {
-                return `
-                    <button type="button" onclick="resolveVisitRequest('${visitId}', 'cancel', 'approved')" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-xl">Approve Cancel</button>
-                    <button type="button" onclick="resolveVisitRequest('${visitId}', 'cancel', 'rejected')" class="px-3 py-1.5 border border-gray-300 hover:bg-gray-50 text-gray-700 text-sm font-medium rounded-xl">Keep Visit</button>
-                `;
+            if (status === "proposed") {
+                return `<p class="text-sm text-amber-700 font-medium">Waiting for adopter confirmation.</p><a href="home-evaluation.html?appointmentId=${encodeURIComponent(visit.id)}" class="px-3 py-1.5 border border-red-300 text-red-600 hover:bg-red-50 text-sm font-medium rounded-xl">Cancel Proposal</a>`;
             }
 
             return `
-                <button type="button" onclick="updateVisitStatus('${visitId}', 'completed')" class="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-xl">Mark Completed</button>
-                <button type="button" onclick="updateVisitStatus('${visitId}', 'cancelled')" class="px-3 py-1.5 border border-red-300 text-red-600 hover:bg-red-50 text-sm font-medium rounded-xl">Cancel</button>
+                <a href="home-evaluation.html?appointmentId=${encodeURIComponent(visit.id)}" class="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-xl">Complete Home Evaluation</a>
             `;
         }
 
@@ -881,11 +891,11 @@
             const adopted = pets.filter((pet) => normalizeStatus(pet.status) === "adopted").length;
             const pendingApplications = applications.filter((app) => {
                 const status = normalizeStatus(app.status);
-                return status === "pending" || status === "reviewing" || status === "under review" || status === "visit scheduled" || status === "visit completed";
+                return ["pending", "reviewing", "home_visit_scheduled", "home_visit_completed"].includes(status);
             }).length;
             const scheduledVisits = appointments.filter((visit) => {
                 const status = normalizeStatus(visit.status, "scheduled");
-                return status === "scheduled" || status === "pending";
+                return status === "scheduled" || status === "proposed";
             }).length;
 
             totalPetsCount.textContent = pets.length;
@@ -917,8 +927,8 @@
             const pendingHandovers = adoptions
                 .filter((adoption) => normalizeStatus(adoption.status) === "pending_handover")
                 .sort((a, b) => {
-                    const aSchedule = getTimestampMillis(a.handoverDate);
-                    const bSchedule = getTimestampMillis(b.handoverDate);
+                    const aSchedule = getTimestampMillis(a.handoverScheduledAt || a.handoverDate);
+                    const bSchedule = getTimestampMillis(b.handoverScheduledAt || b.handoverDate);
                     if (!aSchedule && !bSchedule) {
                         return getTimestampMillis(b.approvalDate) - getTimestampMillis(a.approvalDate);
                     }
@@ -939,7 +949,9 @@
                 const pet = pets.find((item) => item.id === adoption.petId);
                 const petName = application ? getPetName(application) : pet?.name || adoption.petId || "Unknown pet";
                 const adopterName = application ? getPersonName(application) : adoption.adopterId || "Unknown adopter";
-                const schedule = adoption.handoverDate ? formatDateTime(adoption.handoverDate) : "Not Scheduled";
+                const scheduleValue = adoption.handoverScheduledAt || adoption.handoverDate;
+                const schedule = scheduleValue ? formatDateTime(scheduleValue) : "Not Scheduled";
+                const handoverStatus = normalizeStatus(adoption.handoverStatus || "not_scheduled").replaceAll("_", " ");
 
                 return `
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3 first:pt-0 last:pb-0">
@@ -949,7 +961,8 @@
                         </div>
                         <div class="sm:w-64">
                             <p class="text-xs font-semibold uppercase tracking-wide text-gray-400">Handover</p>
-                            <p class="text-sm font-medium ${adoption.handoverDate ? "text-gray-700" : "text-amber-700"}">${escapeHtml(schedule)}</p>
+                            <p class="text-sm font-medium ${scheduleValue ? "text-gray-700" : "text-amber-700"}">${escapeHtml(schedule)}</p>
+                            <p class="text-xs capitalize text-gray-500">${escapeHtml(handoverStatus)}</p>
                         </div>
                         <a href="application-details.html?id=${encodeURIComponent(adoption.applicationId)}" class="self-start sm:self-auto inline-flex items-center gap-1 text-sm font-semibold text-blue-600 hover:text-blue-700">
                             View details
@@ -1218,7 +1231,6 @@
                 lastVetVisit: profile.lastVetVisit || null,
                 nextVetAppointment: profile.nextVetAppointment || null,
                 rescueDate: profile.rescueDate || null,
-                previousOwnerInfo: profile.previousOwnerInformation || null,
                 behaviorNotes: profile.behaviorNotes || null,
                 traumaCareNotes: profile.traumaCareNotes || null,
                 shortDescription: description || null,
@@ -1266,7 +1278,7 @@
                         <div>
                             <h4 class="font-semibold text-gray-900 text-lg">${escapeHtml(getPersonName(visit))}</h4>
                             <p class="text-sm text-gray-500">${escapeHtml(visit.scheduleText || formatDate(visit.scheduledAt || visit.date))}</p>
-                            <p class="text-sm text-gray-500">${escapeHtml(visit.location || "HALAS Shelter Office")}</p>
+                            <p class="text-sm text-gray-500">${escapeHtml(visit.homeVisitAddressSnapshot || visit.location || "Confirmed residential address")}</p>
                             <p class="text-sm text-gray-500">${escapeHtml(visit.note || "No note added.")}</p>
                             ${visit.requestNote ? `<p class="mt-2 text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">${escapeHtml(visit.requestNote)}</p>` : ""}
                         </div>
@@ -1430,7 +1442,7 @@
                 const userId = data.userId || data.applicantId;
                 if (!userId) return;
                 const visitMessage = item.appointmentCancelled
-                    ? " Any upcoming visit associated with this application has also been cancelled."
+                    ? " Any upcoming Home Visit associated with this application has also been cancelled."
                     : "";
                 await addDoc(collection(db, "notifications"), {
                     userId,
@@ -1466,8 +1478,11 @@
                     return;
                 }
 
-                if (status === "approved" && normalizeStatus(applicationRecord?.status) !== "visit completed") {
-                    showMessage("Complete the visit before approving this application.", { title: "Visit Required", tone: "amber" });
+                const evaluation = appointments.find((visit) => visit.id === applicationRecord?.activeAppointmentId);
+                if (status === "approved" && (normalizeStatus(applicationRecord?.status) !== "home_visit_completed"
+                    || normalizeStatus(evaluation?.status) !== "completed"
+                    || normalizeStatus(evaluation?.evaluationResult) !== "suitable")) {
+                    showMessage("Complete the Home Evaluation and mark the applicant Suitable before approving this application.", { title: "Home Evaluation Required", tone: "amber" });
                     return;
                 }
 
@@ -1587,33 +1602,31 @@
 
         window.updateVisitStatus = async function(visitId, status) {
             if (!visitId) return;
+            if (status !== "cancelled") {
+                showMessage("Use the Home Evaluation form to complete a Home Visit.", { title: "Evaluation Required", tone: "amber" });
+                return;
+            }
             const actionButton = document.activeElement instanceof HTMLButtonElement
                 ? document.activeElement
                 : null;
 
             try {
                 const visitRecord = appointments.find((visit) => visit.id === visitId);
-                const actionText = status === "completed"
-                    ? `mark the visit for ${getPetName(visitRecord)} as completed`
-                    : status === "cancelled"
-                        ? `cancel the visit for ${getPetName(visitRecord)}`
-                        : `mark the visit for ${getPetName(visitRecord)} as ${status}`;
+                const actionText = `cancel the Home Visit for ${getPetName(visitRecord)}`;
 
                 const confirmed = await showConfirm(
-                    status === "completed" ? "Mark Visit Completed?" : "Cancel Visit?",
+                    "Cancel Home Visit?",
                     `Are you sure you want to ${actionText}?`,
-                    status === "completed" ? "Complete" : "Cancel Visit",
-                    status === "completed" ? "green" : "red"
+                    "Cancel Home Visit",
+                    "red"
                 );
                 if (!confirmed) return;
                 if (actionButton) actionButton.disabled = true;
 
                 const committedVisit = await transitionVisitAtomically(db, visitId, status);
                 if (committedVisit.userId || committedVisit.applicantId) {
-                    const notificationTitle = status === "completed" ? "Visit Completed" : "Visit Cancelled";
-                    const notificationMessage = status === "completed"
-                        ? `Your visit for ${getPetName(committedVisit)} has been marked completed. The shelter will make a final decision next.`
-                        : `Your visit for ${getPetName(committedVisit)} was cancelled. The shelter may contact you to reschedule.`;
+                    const notificationTitle = "Home Visit Cancelled";
+                    const notificationMessage = `Your Home Visit for ${getPetName(committedVisit)} was cancelled. HALAS may propose another schedule.`;
                     const notified = await runOptionalSideEffect("Visit status notification", async () => {
                         await addDoc(collection(db, "notifications"), {
                             userId: committedVisit.userId || committedVisit.applicantId,
@@ -1628,14 +1641,14 @@
                         });
                         await queueEmail(committedVisit.email || committedVisit.applicantEmail, notificationTitle, `<p>${escapeHtml(notificationMessage)}</p>`);
                     });
-                    if (!notified) showMessage("The visit was updated, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
+                    if (!notified) showMessage("The Home Visit was updated, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
                 }
 
                 await loadAdminDashboard();
                 switchTab("visits");
             } catch (error) {
-                console.error("Visit update error:", error);
-                showMessage(isWorkflowConflict(error) ? error.message : "Could not update the visit because of a network or Firestore error.");
+                console.error("Home Visit update error:", error);
+                showMessage(isWorkflowConflict(error) ? error.message : "Could not update the Home Visit because of a network or Firestore error.");
                 await runOptionalSideEffect("Dashboard refresh", loadAdminDashboard);
             } finally {
                 if (actionButton) actionButton.disabled = false;
@@ -1721,8 +1734,8 @@
             const userId = visitRecord.userId || visitRecord.applicantId;
             const email = visitRecord.email || visitRecord.applicantEmail;
             const resolution = { requestType, decision };
-            let notificationTitle = "Visit Request Updated";
-            let notificationMessage = `Your visit request for ${petName} was ${decision}.`;
+            let notificationTitle = "Home Visit Request Updated";
+            let notificationMessage = `Your Home Visit request for ${petName} was ${decision}.`;
 
             if (requestType === "cancel" && decision === "approved") {
                 const confirmed = await showConfirm(
@@ -1732,18 +1745,18 @@
                     "red"
                 );
                 if (!confirmed) return;
-                notificationTitle = "Visit Cancelled";
+                notificationTitle = "Home Visit Cancelled";
                 notificationMessage = `Your cancellation request for ${petName} was approved.`;
             } else if (requestType === "cancel") {
                 const confirmed = await showConfirm(
-                    "Keep Visit Scheduled?",
-                    "Reject the cancellation request and keep the visit scheduled?",
-                    "Keep Visit",
+                    "Keep Home Visit Scheduled?",
+                    "Reject the cancellation request and keep the Home Visit scheduled?",
+                    "Keep Home Visit",
                     "blue"
                 );
                 if (!confirmed) return;
                 notificationTitle = "Cancellation Request Rejected";
-                notificationMessage = `Your cancellation request for ${petName} was rejected. Your visit remains scheduled.`;
+                notificationMessage = `Your cancellation request for ${petName} was rejected. Your Home Visit remains scheduled.`;
             } else if (requestType === "reschedule" && decision === "approved") {
                 const reschedule = await showRescheduleModal(petName);
                 if (!reschedule) return;

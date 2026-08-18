@@ -190,6 +190,7 @@
     import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
     import { auth, db } from "../firebase-app.js";
     import { isPetAvailableForApplication } from "../admin/firestore-workflows.mjs";
+    import { applicationCtaState } from "./application-cta.mjs";
 
     const params = new URLSearchParams(window.location.search);
     const petId = params.get("id");
@@ -353,10 +354,6 @@
       }
     }
 
-    function isClosedApplication(status) {
-      return ["approved", "rejected", "cancelled", "adopted"].includes(String(status || "").trim().toLowerCase());
-    }
-
     async function loadExistingApplicationForPet() {
       if (!currentUser || !petId) return null;
 
@@ -367,7 +364,7 @@
       const snapshot = await getDocs(applicationsQuery);
       const match = snapshot.docs
         .map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }))
-        .find((item) => String(item.petId || "") === String(petId) && !isClosedApplication(item.status));
+        .find((item) => String(item.petId || "") === String(petId));
 
       return match || null;
     }
@@ -376,13 +373,19 @@
       const applyBtn = document.getElementById("applyBtn");
       const message = document.getElementById("applicationMessage");
       const canApply = isPetAvailableForApplication(pet);
+      const ctaState = applicationCtaState(existingApplication, canApply);
 
-      if (existingApplication) {
+      if (ctaState === "historical") {
+        applyBtn.href = "application.html";
+        applyBtn.textContent = "View Application";
+        applyBtn.className = "block w-full text-center px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-white font-medium rounded-xl shadow-sm transition-colors text-sm mb-3";
+        message.textContent = "Previous Application: You previously submitted an application for this pet. Previous applications are retained as adoption history. Contact the shelter if you need assistance.";
+      } else if (ctaState === "active") {
         applyBtn.href = "application.html";
         applyBtn.textContent = "View Your Application";
         applyBtn.className = "block w-full text-center px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-white font-medium rounded-xl shadow-sm transition-colors text-sm mb-3";
         message.textContent = "You already submitted an active application for this animal.";
-      } else if (canApply) {
+      } else if (ctaState === "start") {
         applyBtn.href = `apply.html?petId=${encodeURIComponent(petId)}`;
         applyBtn.textContent = "Start Application";
         applyBtn.className = "block w-full text-center px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl shadow-sm transition-colors text-sm mb-3";
@@ -447,7 +450,6 @@
         const nextVetAppointment = formatDate(getField(pet, ["nextVetAppointment"], ""));
 
         const rescueDate = formatDate(getField(pet, ["rescueDate"], ""));
-        const previousOwnerInfo = getField(pet, ["previousOwnerInfo", "previousOwnerInformation"], "");
         const behaviorNotes = getField(pet, ["behaviorNotes"], "");
         const specialCareNotes = getField(pet, ["traumaCareNotes", "specialCareNotes", "traumaSpecialCareNotes", "traumaOrSpecialCareNotes"], "");
 
@@ -491,7 +493,6 @@
 
         const careDetails = document.getElementById("careDetails");
         addCareNote(careDetails, "Rescue Date", rescueDate);
-        addCareNote(careDetails, "Previous Owner / Background", previousOwnerInfo);
         addCareNote(careDetails, "Behavior Notes", behaviorNotes);
         addCareNote(careDetails, "Trauma or Special Care Notes", specialCareNotes);
         renderEmptyMessage(careDetails, "No rescue or care notes have been added yet.");

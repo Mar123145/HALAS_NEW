@@ -58,7 +58,7 @@ test("new and republished listings preserve the permanent lifecycle lock", async
     assert.match(workflows, /transaction\.set\(applicationRef, payload\)/);
 });
 
-test("public pet listings include adopter-visible health and care details", async () => {
+test("public pet listings include adopter-safe care details and exclude previous-owner information", async () => {
     const [addPet, petDetails, dashboard, adopterDetails] = await Promise.all([
         readFile(new URL("../admin/add-pet.html", import.meta.url), "utf8"),
         readFile(new URL("../admin/pet-details.html", import.meta.url), "utf8"),
@@ -81,15 +81,19 @@ test("public pet listings include adopter-visible health and care details", asyn
         for (const field of [
             "weight", "healthStatus", "vaccinationStatus", "medicalConditions",
             "allergies", "medications", "lastVetVisit", "nextVetAppointment",
-            "rescueDate", "previousOwnerInfo", "behaviorNotes", "traumaCareNotes"
+            "rescueDate", "behaviorNotes", "traumaCareNotes"
         ]) {
             assert.match(listing, new RegExp(`\\b${field}:`));
         }
+        assert.doesNotMatch(listing, /previousOwner(?:Info|Information)\s*:/);
     }
 
     assert.match(adopterDetails, /\["traumaCareNotes", "specialCareNotes", "traumaSpecialCareNotes", "traumaOrSpecialCareNotes"\]/);
-    assert.match(adopterDetails, /\["previousOwnerInfo", "previousOwnerInformation"\]/);
-    assert.match(adopterDetails, /addCareNote\(careDetails, "Previous Owner \/ Background", previousOwnerInfo\)/);
+    assert.doesNotMatch(adopterDetails, /previousOwnerInfo|previousOwnerInformation|Previous Owner \/ Background/);
+    assert.match(addPet, /previousOwnerInformation: nullableValue\("previousOwnerInfo"\)/);
+    assert.match(petDetails, /previousOwnerInformation: nullableValue\("previousOwnerInfo"\)/);
+    assert.match(petDetails, /batch\.set\(doc\(db, "pets", petId\), publicListing\)/);
+    assert.match(dashboard, /batch\.set\(doc\(db, "pets", profileId\), payload\)/);
     assert.match(adopterDetails, /"5": "Ideal"/);
     assert.match(adopterDetails, /`\$\{score\}\/9 — \$\{labels\[score\]\}`/);
 });
@@ -101,7 +105,7 @@ test("private-profile publishing uses an integrated optional-description modal",
     assert.match(dashboard, />Edit Private Profile<\/a>/);
     assert.match(dashboard, />Sync Public Listing<\/button>/);
     assert.match(dashboard, /Public adoption description[\s\S]{0,100}\(optional\)/);
-    assert.match(dashboard, /Adopter-facing profile details—including weight, health information, rescue date, previous-owner background, behavior, and care notes—are synchronized automatically/);
+    assert.match(dashboard, /Previous-owner information remains private in the admin animal profile/);
     assert.match(dashboard, /await showListingPrompt\(profile, existingListing\)/);
     assert.doesNotMatch(dashboard, /window\.prompt\s*\(/);
 });

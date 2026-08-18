@@ -30,9 +30,9 @@
 
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <section class="bg-white border border-gray-200 rounded-xl shadow-sm p-6 sm:p-8 mb-6">
-            <p class="text-gray-500 font-medium mb-2">Shelter Visits</p>
-            <h1 class="text-4xl font-bold">Appointments</h1>
-            <p class="text-gray-500 mt-2 max-w-2xl">See your scheduled home visits, shelter meetings, and assessment details.</p>
+            <p class="text-gray-500 font-medium mb-2">Home Evaluations</p>
+            <h1 class="text-4xl font-bold">Home Visits</h1>
+            <p class="text-gray-500 mt-2 max-w-2xl">Review proposed and confirmed home-evaluation schedules at your residential address.</p>
         </section>
 
         <section id="appointmentsList" class="space-y-6">
@@ -50,7 +50,31 @@
             </div>
             <h2 id="requestTitle" class="text-2xl font-bold text-gray-900 text-center mb-2">Visit Request</h2>
             <p id="requestText" class="text-gray-600 text-center mb-4">Send a request to the shelter.</p>
-            <label for="requestNoteInput" class="block text-sm font-medium text-gray-700 mb-2">Reason or preferred schedule</label>
+            <div id="replacementAvailabilityFields" class="hidden space-y-3 mb-4">
+                <p class="text-sm font-semibold text-gray-900">Suggested Replacement Availability</p>
+                <p class="text-xs text-gray-500">Suggest when you are available. HALAS will still propose the exact Home Visit schedule.</p>
+                <section class="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                    <p class="text-sm font-semibold text-gray-800">Option 1</p>
+                    <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <label class="text-xs font-medium text-gray-600">Date<input id="replacementDate1" type="date" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-2"></label>
+                        <label class="text-xs font-medium text-gray-600">Available From<input id="replacementFrom1" type="time" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-2"></label>
+                        <label class="text-xs font-medium text-gray-600">Available Until<input id="replacementUntil1" type="time" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-2"></label>
+                    </div>
+                </section>
+                <section id="replacementOption2" class="hidden rounded-xl border border-gray-200 bg-gray-50 p-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-sm font-semibold text-gray-800">Option 2</p>
+                        <button id="removeReplacementOptionBtn" type="button" class="text-xs font-semibold text-gray-500 hover:text-red-600">Remove</button>
+                    </div>
+                    <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <label class="text-xs font-medium text-gray-600">Date<input id="replacementDate2" type="date" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-2"></label>
+                        <label class="text-xs font-medium text-gray-600">Available From<input id="replacementFrom2" type="time" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-2"></label>
+                        <label class="text-xs font-medium text-gray-600">Available Until<input id="replacementUntil2" type="time" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-2"></label>
+                    </div>
+                </section>
+                <button id="addReplacementOptionBtn" type="button" class="rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">+ Add Second Option</button>
+            </div>
+            <label id="requestNoteLabel" for="requestNoteInput" class="block text-sm font-medium text-gray-700 mb-2">Reason or preferred schedule</label>
             <textarea id="requestNoteInput" rows="4" class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Write your reason or preferred new schedule."></textarea>
             <p id="requestError" class="hidden text-sm text-red-600 mt-2">Please enter a short note.</p>
             <div class="grid grid-cols-2 gap-3 mt-5">
@@ -71,10 +95,10 @@
             getDocs,
             query,
             serverTimestamp,
-            updateDoc,
             where
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { firebaseConfig } from "../firebase-config.js";
+        import { confirmHomeVisitScheduleAtomically, isWorkflowConflict, requestHomeVisitChangeAtomically } from "../admin/firestore-workflows.mjs";
         import { showFeedbackMessage } from "./feedback-dialog.mjs";
 
 
@@ -87,7 +111,12 @@
         const requestModal = document.getElementById("requestModal");
         const requestTitle = document.getElementById("requestTitle");
         const requestText = document.getElementById("requestText");
+        const requestNoteLabel = document.getElementById("requestNoteLabel");
         const requestNoteInput = document.getElementById("requestNoteInput");
+        const replacementAvailabilityFields = document.getElementById("replacementAvailabilityFields");
+        const replacementOption2 = document.getElementById("replacementOption2");
+        const addReplacementOptionBtn = document.getElementById("addReplacementOptionBtn");
+        const removeReplacementOptionBtn = document.getElementById("removeReplacementOptionBtn");
         const requestError = document.getElementById("requestError");
         const requestCancelBtn = document.getElementById("requestCancelBtn");
         const requestSendBtn = document.getElementById("requestSendBtn");
@@ -95,9 +124,24 @@
         let userAppointments = [];
         let requestResolver = null;
         let requestInFlight = false;
+        let requestModalType = "reschedule";
 
         function normalizeStatus(status) {
-            return String(status || "scheduled").trim().toLowerCase();
+            return String(status || "scheduled").trim().toLowerCase().replaceAll(" ", "_");
+        }
+
+        function statusLabel(status) {
+            if (normalizeStatus(status) === "proposed") return "Awaiting Your Confirmation";
+            return normalizeStatus(status).replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
         }
 
         function timestampMillis(value) {
@@ -124,24 +168,50 @@
             const normalized = normalizeStatus(status);
             if (normalized === "completed") return "bg-green-100 text-green-700";
             if (normalized === "cancelled") return "bg-red-100 text-red-700";
-            if (normalized.includes("requested")) return "bg-amber-100 text-amber-700";
+            if (normalized === "proposed" || normalized.includes("requested")) return "bg-amber-100 text-amber-700";
             if (normalized === "scheduled") return "bg-blue-100 text-blue-700";
             return "bg-yellow-100 text-yellow-700";
         }
 
         function canRequestChange(status) {
-            return normalizeStatus(status) === "scheduled";
+            return ["proposed", "scheduled"].includes(normalizeStatus(status));
+        }
+
+        function setAppointmentActionsDisabled(disabled) {
+            appointmentsList.querySelectorAll("button").forEach((button) => {
+                button.disabled = disabled;
+                button.classList.toggle("opacity-60", disabled);
+                button.classList.toggle("cursor-not-allowed", disabled);
+            });
         }
 
         function openRequestModal(type, petName) {
-            requestTitle.textContent = type === "reschedule" ? "Request Reschedule" : "Request Cancellation";
+            requestModalType = type;
+            requestTitle.textContent = type === "reschedule" ? "Request Another Schedule?" : "Request Cancellation";
             requestText.textContent = type === "reschedule"
-                ? `Tell the shelter when you would prefer to visit ${petName}.`
-                : `Tell the shelter why you want to cancel the visit for ${petName}.`;
+                ? `The proposed Home Visit schedule for ${petName} will not be confirmed. Your adoption application will remain active, and HALAS will propose another schedule.`
+                : `Tell HALAS why you cannot attend this Home Visit. This will not withdraw your adoption application.`;
+            requestNoteLabel.textContent = type === "reschedule" ? "Reason / Notes (optional)" : "Reason";
+            requestNoteInput.placeholder = type === "reschedule"
+                ? "Add a reason or preferred schedule if helpful."
+                : "Tell HALAS why you cannot attend this Home Visit.";
+            requestCancelBtn.textContent = type === "reschedule" ? "Keep Current Schedule" : "Cancel";
+            requestSendBtn.textContent = type === "reschedule" ? "Request New Schedule" : "Send Request";
             requestNoteInput.value = "";
+            replacementAvailabilityFields.classList.toggle("hidden", type !== "reschedule");
+            replacementOption2.classList.add("hidden");
+            addReplacementOptionBtn.classList.remove("hidden");
+            [1, 2].forEach((index) => {
+                document.getElementById(`replacementDate${index}`).value = "";
+                document.getElementById(`replacementFrom${index}`).value = "";
+                document.getElementById(`replacementUntil${index}`).value = "";
+            });
+            const today = new Date();
+            const minimumDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+            [1, 2].forEach((index) => document.getElementById(`replacementDate${index}`).min = minimumDate);
             requestError.classList.add("hidden");
             requestModal.classList.remove("hidden");
-            requestNoteInput.focus();
+            (type === "reschedule" ? document.getElementById("replacementDate1") : requestNoteInput).focus();
             lucide.createIcons();
 
             return new Promise((resolve) => {
@@ -157,13 +227,36 @@
             }
         }
 
+        function replacementAvailabilityOptions() {
+            const options = [];
+            const optionCount = replacementOption2.classList.contains("hidden") ? 1 : 2;
+            for (let index = 1; index <= optionCount; index += 1) {
+                const date = document.getElementById(`replacementDate${index}`).value;
+                const availableFrom = document.getElementById(`replacementFrom${index}`).value;
+                const availableUntil = document.getElementById(`replacementUntil${index}`).value;
+                if (!date || !availableFrom || !availableUntil) throw new Error(`Complete the date and time range for option ${index}.`);
+                if (availableFrom >= availableUntil) throw new Error(`Option ${index} must end later than it starts.`);
+                const startsAt = new Date(`${date}T${availableFrom}`);
+                if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now()) throw new Error(`Option ${index} must start in the future.`);
+                options.push({ date, availableFrom, availableUntil });
+            }
+            return options;
+        }
+
+        function availabilityOptionsHtml(options) {
+            if (!Array.isArray(options) || !options.length) return "";
+            return `<ul class="mt-2 space-y-1 text-sm text-amber-800">${options.map((option) =>
+                `<li>${escapeHtml(option.date)}: ${escapeHtml(option.availableFrom)} – ${escapeHtml(option.availableUntil)}</li>`
+            ).join("")}</ul>`;
+        }
+
         function renderAppointments(appointments) {
             if (!appointments.length) {
                 appointmentsList.innerHTML = `
                     <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-12 text-center">
                         <i data-lucide="calendar-days" class="w-16 h-16 text-gray-300 mx-auto mb-4"></i>
-                        <h2 class="text-2xl font-bold text-gray-900 mb-2">No appointments yet</h2>
-                        <p class="text-gray-600 mb-6">When the shelter schedules a visit, it will appear here.</p>
+                        <h2 class="text-2xl font-bold text-gray-900 mb-2">No Home Visits yet</h2>
+                        <p class="text-gray-600 mb-6">When HALAS proposes a home-evaluation schedule, it will appear here.</p>
                         <a href="application.html" class="inline-flex items-center justify-center px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl transition-colors">View Applications</a>
                     </div>
                 `;
@@ -173,7 +266,7 @@
 
             appointmentsList.innerHTML = appointments.map((visit) => {
                 const status = visit.status || "scheduled";
-                const petName = visit.petName || "Selected pet";
+                const petName = escapeHtml(visit.petName || "Selected pet");
                 const schedule = visit.scheduleText || formatDateTime(visit.scheduledAt || visit.date);
                 const petLink = visit.petId ? `pet-details.html?id=${encodeURIComponent(visit.petId)}` : "browse.html";
 
@@ -183,44 +276,58 @@
                             <div>
                                 <div class="flex flex-wrap items-center gap-3 mb-2">
                                     <h2 class="text-2xl font-bold text-gray-900">${petName}</h2>
-                                    <span class="px-3 py-1 rounded-full text-xs font-semibold ${badgeClass(status)}">${status}</span>
+                                    <span class="px-3 py-1 rounded-full text-xs font-semibold ${badgeClass(status)}">${escapeHtml(statusLabel(status))}</span>
                                 </div>
-                                <p class="text-gray-500">${schedule}</p>
+                                <p class="text-gray-500">${escapeHtml(schedule)}</p>
                             </div>
                             <a href="${petLink}" class="inline-flex items-center justify-center px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium">View Pet</a>
                         </div>
 
                         <div class="grid md:grid-cols-3 gap-4 mt-6">
                             <div class="rounded-lg bg-blue-50 p-4">
-                                <p class="text-sm text-gray-500">Location</p>
-                                <p class="font-semibold text-gray-900">${visit.location || "HALAS Shelter Office"}</p>
+                                <p class="text-sm text-gray-500">Home Visit Address</p>
+                                <p class="font-semibold text-gray-900">${escapeHtml(visit.homeVisitAddressSnapshot || visit.location || "Confirmed residential address")}</p>
                             </div>
                             <div class="rounded-lg bg-green-50 p-4">
                                 <p class="text-sm text-gray-500">Applicant</p>
-                                <p class="font-semibold text-gray-900">${visit.applicantName || visit.adopterName || "Applicant"}</p>
+                                <p class="font-semibold text-gray-900">${escapeHtml(visit.applicantName || visit.adopterName || "Applicant")}</p>
                             </div>
                             <div class="rounded-lg bg-amber-50 p-4">
                                 <p class="text-sm text-gray-500">Contact</p>
-                                <p class="font-semibold text-gray-900">${visit.contactNumber || visit.email || "Not set"}</p>
+                                <p class="font-semibold text-gray-900">${escapeHtml(visit.contactNumberSnapshot || visit.contactNumber || visit.email || "Not set")}</p>
                             </div>
                         </div>
 
                         <div class="mt-5">
                             <h3 class="font-semibold text-gray-900 mb-1">Notes</h3>
-                            <p class="text-sm text-gray-600 whitespace-pre-wrap">${visit.note || "No visit notes have been added yet."}</p>
+                            <p class="text-sm text-gray-600 whitespace-pre-wrap">${escapeHtml(visit.note || "No Home Visit notes have been added yet.")}</p>
                         </div>
 
                         ${visit.requestNote ? `
                             <div class="mt-5 rounded-lg bg-amber-50 border border-amber-100 p-4">
                                 <h3 class="font-semibold text-amber-900 mb-1">Your Request</h3>
-                                <p class="text-sm text-amber-800 whitespace-pre-wrap">${visit.requestNote}</p>
+                                <p class="text-sm text-amber-800 whitespace-pre-wrap">${escapeHtml(visit.requestNote)}</p>
                             </div>
+                        ` : ""}
+
+                        ${normalizeStatus(status) === "reschedule_requested" ? `
+                            <div class="mt-5 rounded-lg bg-blue-50 border border-blue-100 p-4">
+                                <h3 class="font-semibold text-blue-900">Suggested Replacement Availability</h3>
+                                ${availabilityOptionsHtml(visit.replacementAvailabilityOptions)}
+                                <p class="mt-2 text-xs text-blue-700">HALAS will propose the next exact schedule.</p>
+                            </div>
+                        ` : ""}
+
+                        ${normalizeStatus(status) === "proposed" ? `
+                            <div class="mt-5 rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">HALAS has proposed this schedule. Confirm it or request another time.</div>
                         ` : ""}
 
                         ${canRequestChange(status) ? `
                             <div class="flex flex-wrap gap-3 mt-5 pt-5 border-t border-gray-100">
-                                <button type="button" onclick="requestVisitChange('${visit.id}', 'reschedule')" class="inline-flex items-center justify-center px-4 py-2 border border-blue-300 text-blue-700 hover:bg-blue-50 rounded-xl font-medium text-sm">Request Reschedule</button>
-                                <button type="button" onclick="requestVisitChange('${visit.id}', 'cancel')" class="inline-flex items-center justify-center px-4 py-2 border border-red-300 text-red-600 hover:bg-red-50 rounded-xl font-medium text-sm">Request Cancel</button>
+                                ${normalizeStatus(status) === "proposed" ? `<button type="button" onclick="confirmHomeVisit('${visit.id}')" class="inline-flex items-center justify-center px-4 py-2 bg-green-600 text-white hover:bg-green-700 rounded-xl font-medium text-sm">Confirm Schedule</button>` : ""}
+                                <button type="button" onclick="requestVisitChange('${visit.id}', 'reschedule')" class="inline-flex items-center justify-center px-4 py-2 border border-blue-300 text-blue-700 hover:bg-blue-50 rounded-xl font-medium text-sm">Request Another Schedule</button>
+                                ${normalizeStatus(status) === "scheduled" ? `<button type="button" onclick="requestVisitChange('${visit.id}', 'cancel')" class="inline-flex items-center justify-center px-4 py-2 border border-red-300 text-red-600 hover:bg-red-50 rounded-xl font-medium text-sm">Request Home Visit Cancellation</button>` : ""}
+                                <a href="application.html" class="inline-flex items-center justify-center px-4 py-2 border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-xl font-medium text-sm">Withdraw Application</a>
                             </div>
                         ` : ""}
                     </article>
@@ -245,6 +352,45 @@
             renderAppointments(appointments);
         }
 
+        window.confirmHomeVisit = async function(visitId) {
+            if (requestInFlight || !currentUser) return;
+            const visit = userAppointments.find((item) => item.id === visitId);
+            if (!visit || normalizeStatus(visit.status) !== "proposed") return;
+            requestInFlight = true;
+            setAppointmentActionsDisabled(true);
+            try {
+                await confirmHomeVisitScheduleAtomically(db, visitId, currentUser.uid);
+                try {
+                    await addDoc(collection(db, "notifications"), {
+                        userId: currentUser.uid,
+                        audience: "admin",
+                        title: "Home Visit Schedule Confirmed",
+                        message: `${currentUser.email || "An adopter"} confirmed the proposed Home Visit for ${visit.petName || "a pet"}.`,
+                        type: "appointment",
+                        status: "unread",
+                        appointmentId: visitId,
+                        applicationId: visit.applicationId || "",
+                        petId: visit.petId || "",
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp()
+                    });
+                } catch (notificationError) {
+                    console.warn("Admin notification failed after Home Visit confirmation.", notificationError);
+                }
+                await loadAppointments(currentUser);
+                showFeedbackMessage("Your Home Visit schedule is confirmed. HALAS staff will visit the residential address shown here.", {
+                    title: "Schedule Confirmed",
+                    tone: "green"
+                });
+            } catch (error) {
+                console.error("Home Visit confirmation error:", error);
+                showFeedbackMessage(isWorkflowConflict(error) ? error.message : "Unable to confirm this schedule. Refresh and try again.");
+            } finally {
+                requestInFlight = false;
+                setAppointmentActionsDisabled(false);
+            }
+        };
+
         window.requestVisitChange = async function(visitId, type) {
             if (requestInFlight) return;
             const visit = userAppointments.find((item) => item.id === visitId);
@@ -256,28 +402,27 @@
             }
 
             const petName = visit.petName || "this pet";
-            const requestNote = await openRequestModal(type, petName);
-            if (!requestNote) return;
-
-            const nextStatus = type === "reschedule" ? "reschedule requested" : "cancel requested";
+            const requestData = await openRequestModal(type, petName);
+            if (!requestData) return;
 
             try {
                 requestInFlight = true;
-                await updateDoc(doc(db, "appointments", visitId), {
-                    status: nextStatus,
-                    requestType: type,
-                    requestStatus: "pending",
-                    requestNote: requestNote.trim(),
-                    requestedAt: serverTimestamp(),
-                    updatedAt: serverTimestamp()
-                });
+                setAppointmentActionsDisabled(true);
+                await requestHomeVisitChangeAtomically(
+                    db,
+                    visitId,
+                    currentUser.uid,
+                    type,
+                    requestData.note,
+                    requestData.replacementAvailabilityOptions
+                );
 
                 try {
                     await addDoc(collection(db, "notifications"), {
                         userId: currentUser.uid,
                         audience: "admin",
-                        title: type === "reschedule" ? "Reschedule Request" : "Cancellation Request",
-                        message: `${currentUser.email || "An adopter"} requested to ${type} the visit for ${petName}.`,
+                        title: type === "reschedule" ? "Home Visit Reschedule Requested" : "Home Visit Cancellation Requested",
+                        message: `${currentUser.email || "An adopter"} requested to ${type} the Home Visit for ${petName}. The adoption application remains active.`,
                         type: "appointment",
                         status: "unread",
                         appointmentId: visitId,
@@ -287,16 +432,23 @@
                         updatedAt: serverTimestamp()
                     });
                 } catch (notificationError) {
-                    console.warn("Admin notification failed after the visit request was saved.", notificationError);
+                    console.warn("Admin notification failed after the Home Visit request was saved.", notificationError);
                     showFeedbackMessage("Your request was saved, but the shelter notification could not be created. The request is still visible to staff.", { title: "Notification Not Sent", tone: "amber" });
                 }
 
                 await loadAppointments(currentUser);
+                showFeedbackMessage(type === "reschedule"
+                    ? "HALAS has been notified.\n\nYour application remains active. You will be notified when another Home Visit schedule is proposed."
+                    : "HALAS has been notified. Your adoption application remains active while the cancellation request is reviewed.", {
+                    title: type === "reschedule" ? "New Schedule Requested" : "Cancellation Requested",
+                    tone: "green"
+                });
             } catch (error) {
-                console.error("Visit change request error:", error);
-                showFeedbackMessage("Unable to send your request. Please try again or message the shelter.");
+                console.error("Home Visit change request error:", error);
+                showFeedbackMessage(isWorkflowConflict(error) ? error.message : "Unable to send your request. Please try again or message HALAS.");
             } finally {
                 requestInFlight = false;
+                setAppointmentActionsDisabled(false);
             }
         };
 
@@ -306,11 +458,25 @@
         });
         requestSendBtn.addEventListener("click", () => {
             const note = requestNoteInput.value.trim();
-            if (!note) {
+            let options = [];
+            try {
+                if (requestModalType === "reschedule") options = replacementAvailabilityOptions();
+                if (!note && requestModalType !== "reschedule") throw new Error("Please enter a short reason.");
+            } catch (error) {
+                requestError.textContent = error.message;
                 requestError.classList.remove("hidden");
                 return;
             }
-            closeRequestModal(note);
+            closeRequestModal({ note, replacementAvailabilityOptions: options });
+        });
+        addReplacementOptionBtn.addEventListener("click", () => {
+            replacementOption2.classList.remove("hidden");
+            addReplacementOptionBtn.classList.add("hidden");
+        });
+        removeReplacementOptionBtn.addEventListener("click", () => {
+            replacementOption2.classList.add("hidden");
+            addReplacementOptionBtn.classList.remove("hidden");
+            ["Date", "From", "Until"].forEach((part) => document.getElementById(`replacement${part}2`).value = "");
         });
 
         logoutBtn.addEventListener("click", async () => {

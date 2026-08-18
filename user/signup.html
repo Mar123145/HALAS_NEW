@@ -122,7 +122,7 @@
                             <button type="button" id="openTermsBtn" class="text-blue-600 hover:text-blue-700 underline font-medium">
                                 Terms and Conditions
                             </button>
-                            and confirm that the information provided is accurate. I understand that a shelter visit or home assessment may be required before adoption approval.
+                            and confirm that the information provided is accurate. I understand that a staff Home Visit and home evaluation may be required before adoption approval.
                         </label>
                     </div>
 
@@ -162,7 +162,7 @@
 
                 <section>
                     <h3 class="font-semibold text-gray-900 mb-1">2. Adoption Applications</h3>
-                    <p>Submitting an adoption application does not guarantee approval. HALAS may review the information you provide and may require additional screening, interviews, shelter visits, or home assessments before an application is approved. Approval reserves the selected pet pending handover; adoption is completed only after shelter staff confirms the handover.</p>
+                    <p>Submitting an adoption application does not guarantee approval. HALAS may review the information you provide and may require additional screening, interviews, or a staff Home Visit at your confirmed residential address before an application is approved. Approval reserves the selected pet pending handover; adoption is completed only after shelter staff confirms the handover.</p>
                 </section>
 
                 <section>
@@ -221,10 +221,23 @@
 
     <script type="module">
 
-        import { createUserWithEmailAndPassword, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js";
-        import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
-        import { auth, db } from "../firebase-app.js";
+        import {
+            createUserWithEmailAndPassword
+        } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js";
+        import {
+            doc,
+            setDoc,
+            serverTimestamp
+        } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
+        import {
+            httpsCallable
+        } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-functions.js";
+        import { auth, db, functions } from "../firebase-app.js";
 
+        const sendVerificationEmail = httpsCallable(
+            functions,
+            "sendVerificationEmail"
+        );
         const signupForm = document.getElementById("signupForm");
         const loadingOverlay = document.getElementById("loadingOverlay");
         const messageModal = document.getElementById("messageModal");
@@ -241,11 +254,6 @@
         const closeTermsBtn = document.getElementById("closeTermsBtn");
         const acceptTermsBtn = document.getElementById("acceptTermsBtn");
         const agreementCheckbox = document.getElementById("agreement");
-        // Return to the same site used for sign-up. This keeps local testing on
-        // the local server and automatically uses the production URL once the
-        // website is deployed.
-        const verificationLoginUrl = new URL("../login.html", window.location.href).href;
-
         let redirectAfterMessage = null;
 
         function showLoading() {
@@ -372,10 +380,31 @@
 
             showLoading();
 
+            let user;
             try {
-                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-                const user = userCredential.user;
+                const userCredential = await createUserWithEmailAndPassword(
+                    auth,
+                    email,
+                    password
+                );
+                user = userCredential.user;
+            } catch (error) {
+                console.error("Firebase account creation failed.", error);
+                hideLoading();
 
+                if (error.code === "auth/email-already-in-use") {
+                    showMessage("error", "Email Already Registered", "This email is already registered. Please log in or use another email.");
+                } else if (error.code === "auth/weak-password") {
+                    showMessage("error", "Weak Password", "Password should be at least 6 characters.");
+                } else if (error.code === "auth/invalid-email") {
+                    showMessage("error", "Invalid Email", "Please enter a valid email address.");
+                } else {
+                    showMessage("error", "Signup Failed", "Unable to create your account right now. Please try again.");
+                }
+                return;
+            }
+
+            try {
                 await setDoc(doc(db, "users", user.uid), {
                     uid: user.uid,
                     lastName: lastName,
@@ -392,38 +421,36 @@
                     accountStatus: "pending_email_verification",
                     createdAt: serverTimestamp()
                 });
-
-                const actionCodeSettings = {
-                    url: verificationLoginUrl,
-                    handleCodeInApp: false
-                };
-
-                await sendEmailVerification(user, actionCodeSettings);
-
+            } catch (error) {
+                console.error("Signup profile creation failed.", error);
                 hideLoading();
                 showMessage(
-                    "success",
-                    "Verify Your Email",
-                    "Your account was created successfully. A verification link was sent to your email. Please verify your email before logging in.",
-                    "../login.html"
+                    "error",
+                    "Account Setup Incomplete",
+                    "Your login was created, but your profile could not be saved. Please contact support before trying to sign up again."
                 );
-
-            } catch (error) {
-                console.error(error);
-                hideLoading();
-
-                if (error.code === "auth/email-already-in-use") {
-                    showMessage("error", "Email Already Registered", "This email is already registered. Please log in or use another email.");
-                } else if (error.code === "auth/weak-password") {
-                    showMessage("error", "Weak Password", "Password should be at least 6 characters.");
-                } else if (error.code === "auth/invalid-email") {
-                    showMessage("error", "Invalid Email", "Please enter a valid email address.");
-                } else if (error.code === "permission-denied") {
-                    showMessage("error", "Permission Denied", "Firestore blocked the request. Please check your Firestore security rules.");
-                } else {
-                    showMessage("error", "Signup Failed", error.message);
-                }
+                return;
             }
+
+            try {
+                await sendVerificationEmail({});
+            } catch (error) {
+                console.error("Verification email request failed.", error);
+                hideLoading();
+                const serviceMessage = error.code === "functions/failed-precondition"
+                    ? "Your account was created, but the email service is not configured correctly yet. Please contact support for a verification email."
+                    : "Your account was created, but the verification email could not be sent. Please try again later or contact support.";
+                showMessage("error", "Account Created — Email Not Sent", serviceMessage);
+                return;
+            }
+
+            hideLoading();
+            showMessage(
+                "success",
+                "Verify Your Email",
+                "Your account was created successfully. A verification link was sent to your email. Please verify your email before logging in.",
+                "../login.html"
+            );
         });
 
         // Initialize Lucide icons

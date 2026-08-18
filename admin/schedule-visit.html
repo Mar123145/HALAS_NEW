@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Schedule Visit - HALAS Admin</title>
+    <title>Propose Home Visit - HALAS Admin</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
 </head>
@@ -17,7 +17,7 @@
             <div class="hidden md:flex items-center gap-1">
                 <a href="dashboard.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Dashboard</a>
                 <a href="add-pet.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Add Animal</a>
-                <a href="schedule-visit.html" class="px-3 py-2 rounded-lg bg-blue-50 text-blue-700 font-semibold">Schedule Visit</a>
+                <a href="schedule-visit.html" class="px-3 py-2 rounded-lg bg-blue-50 text-blue-700 font-semibold">Home Visits</a>
                 <a href="messages.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Messages</a>
                 <button id="logoutBtn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl"><i data-lucide="log-out" class="w-4 h-4"></i>Log Out</button>
             </div>
@@ -40,13 +40,13 @@
 
         <section class="bg-white border border-gray-200 rounded-xl shadow-sm p-6 sm:p-8 mb-8">
             <p class="text-gray-500 font-medium mb-2">Home Visits and Appointments</p>
-            <h1 class="text-4xl font-bold">Schedule Visit</h1>
-            <p class="text-gray-500 mt-2 max-w-2xl">Choose an adopter application, set the date and location, and notify the applicant.</p>
+            <h1 class="text-4xl font-bold">Home Visit Scheduling</h1>
+            <p class="text-gray-500 mt-2 max-w-2xl">Choose an exact home-evaluation time from the adopter's current availability. The adopter must confirm before it becomes scheduled.</p>
         </section>
 
         <div class="grid lg:grid-cols-3 gap-8">
             <section class="lg:col-span-2 bg-white border border-gray-200 rounded-xl shadow-sm p-6">
-                <h2 class="text-2xl font-bold text-gray-900 mb-5">Visit Details</h2>
+                <h2 class="text-2xl font-bold text-gray-900 mb-5">Home Visit Proposal</h2>
                 <form id="scheduleForm" class="space-y-5">
                     <div>
                         <label for="applicationSelect" class="block text-sm font-semibold text-gray-700">Application</label>
@@ -55,6 +55,11 @@
                         </select>
                     </div>
 
+                    <section id="adopterAvailabilityPanel" class="rounded-2xl border border-indigo-200 bg-indigo-50 p-5">
+                        <p class="text-xs font-bold uppercase tracking-wider text-indigo-600">Adopter Availability</p>
+                        <p class="mt-2 text-sm text-indigo-900">Select an application to view the adopter's submitted options.</p>
+                    </section>
+
                     <div class="rounded-2xl border border-gray-200 bg-gray-50 p-5">
                         <div class="flex items-center gap-3 mb-4">
                             <div class="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
@@ -62,7 +67,7 @@
                             </div>
                             <div>
                                 <h3 class="font-bold text-gray-900">Appointment Schedule</h3>
-                                <p class="text-sm text-gray-500">Select the visit date, then choose one available time slot.</p>
+                                <p class="text-sm text-gray-500">Select a date, then choose one available staff time within the adopter's submitted range.</p>
                             </div>
                         </div>
 
@@ -70,7 +75,7 @@
                             <label for="visitDate" class="block rounded-xl border border-gray-200 bg-white p-4 hover:border-blue-300 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100 transition-colors">
                                 <span class="flex items-center gap-2 text-sm font-semibold text-gray-700">
                                     <i data-lucide="calendar-days" class="w-4 h-4 text-blue-600"></i>
-                                    Visit Date
+                                    Home Visit Date
                                 </span>
                                 <input id="visitDate" type="date" required class="mt-3 w-full border-0 p-0 text-lg font-semibold text-gray-900 focus:outline-none focus:ring-0 bg-transparent">
                             </label>
@@ -78,7 +83,7 @@
                             <div class="block rounded-xl border border-gray-200 bg-white p-4">
                                 <span class="flex items-center gap-2 text-sm font-semibold text-gray-700">
                                     <i data-lucide="clock" class="w-4 h-4 text-blue-600"></i>
-                                    Visit Time Slot
+                                    Home Visit Time
                                 </span>
                                 <input id="visitTime" type="hidden" required>
                                 <div id="visitTimeSlots" class="mt-3 grid grid-cols-2 gap-2">
@@ -113,27 +118,27 @@
                             <i data-lucide="calendar-range" class="w-5 h-5 text-gray-400 flex-shrink-0 mt-0.5"></i>
                             <div>
                                 <p class="text-sm font-semibold text-gray-900">Calendar overview</p>
-                                <p class="text-sm text-gray-500 mt-1">Select an application to compare shelter windows with user availability.</p>
+                                <p class="text-sm text-gray-500 mt-1">Select an application to compare staff operation windows with adopter availability.</p>
                             </div>
                         </div>
                     </div>
 
                     <div class="grid md:grid-cols-2 gap-5">
                         <div>
-                            <label for="location" class="block text-sm font-semibold text-gray-700">Location</label>
-                            <input id="location" type="text" required value="HALAS Shelter Office" class="mt-1 px-4 py-3 w-full border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <label for="location" class="block text-sm font-semibold text-gray-700">Confirmed Home Visit Address</label>
+                            <textarea id="location" rows="3" required readonly class="mt-1 px-4 py-3 w-full border border-gray-300 rounded-lg bg-gray-100 text-gray-700"></textarea>
                         </div>
                     </div>
 
                     <div>
                         <label for="note" class="block text-sm font-semibold text-gray-700">Notes for Applicant</label>
-                        <textarea id="note" rows="5" placeholder="Example: Add any instructions for this visit location, parking, or who will attend." class="mt-1 px-4 py-3 w-full border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                        <textarea id="note" maxlength="1000" rows="5" placeholder="Example: Introduce the assigned HALAS staff member or provide non-sensitive preparation instructions." class="mt-1 px-4 py-3 w-full border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
                     </div>
 
                     <div class="flex flex-col sm:flex-row gap-3 pt-2">
                         <button id="saveBtn" type="submit" class="inline-flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition-colors">
                             <i data-lucide="calendar-plus" class="w-5 h-5"></i>
-                            Schedule Visit
+                            Propose Home Visit
                         </button>
                         <a href="dashboard.html" class="inline-flex items-center justify-center px-6 py-3 border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium rounded-lg transition-colors">Cancel</a>
                     </div>
@@ -151,7 +156,7 @@
                 <section class="bg-amber-50 border border-amber-200 rounded-xl p-6">
                     <div class="flex gap-3 items-start">
                         <i data-lucide="info" class="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5"></i>
-                        <p class="text-sm text-amber-800">Scheduling creates an appointment and sends a dashboard notification to the applicant.</p>
+                        <p class="text-sm text-amber-800">A proposal temporarily holds the staff time. It becomes scheduled only after the adopter confirms it.</p>
                     </div>
                 </section>
             </aside>
@@ -163,7 +168,7 @@
             <div id="messageIconWrap" class="w-14 h-14 rounded-full bg-green-50 flex items-center justify-center mx-auto mb-4">
                 <i id="messageIcon" data-lucide="check" class="w-7 h-7 text-green-600"></i>
             </div>
-            <h2 id="messageTitle" class="text-2xl font-bold text-gray-900 mb-2">Visit Scheduled</h2>
+            <h2 id="messageTitle" class="text-2xl font-bold text-gray-900 mb-2">Home Visit Proposed</h2>
             <p id="messageText" class="text-gray-600 mb-6">The appointment has been saved.</p>
             <button id="messageCloseBtn" type="button" class="hidden w-full px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl transition-colors">OK</button>
             <a id="messageDashboardLink" href="dashboard.html" class="block w-full px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl transition-colors">Back to Dashboard</a>
@@ -175,11 +180,11 @@
             <div class="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center mx-auto mb-4">
                 <i data-lucide="calendar-check" class="w-7 h-7 text-blue-600"></i>
             </div>
-            <h2 id="confirmTitle" class="text-2xl font-bold text-gray-900 text-center mb-2">Schedule Visit?</h2>
+            <h2 id="confirmTitle" class="text-2xl font-bold text-gray-900 text-center mb-2">Propose Home Visit?</h2>
             <p id="confirmText" class="text-gray-600 text-center mb-6">Please confirm this appointment.</p>
             <div class="grid grid-cols-2 gap-3">
                 <button id="confirmCancelBtn" type="button" class="px-5 py-3 border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium rounded-xl">Cancel</button>
-                <button id="confirmActionBtn" type="button" class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl">Schedule</button>
+                <button id="confirmActionBtn" type="button" class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl">Propose</button>
             </div>
         </div>
     </div>
@@ -199,7 +204,7 @@
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { firebaseConfig } from "../firebase-config.js";
         import { createLabeledValue, createTextElement, escapeHtml } from "./safe-dom.mjs";
-        import { isWorkflowConflict, scheduleVisitAtomically } from "./firestore-workflows.mjs";
+        import { isWorkflowConflict, proposeHomeVisitAtomically } from "./firestore-workflows.mjs";
 
 
         const app = initializeApp(firebaseConfig);
@@ -214,6 +219,7 @@
         const visitTimeInput = document.getElementById("visitTime");
         const visitTimeSlots = document.getElementById("visitTimeSlots");
         const scheduleSummary = document.getElementById("scheduleSummary");
+        const adopterAvailabilityPanel = document.getElementById("adopterAvailabilityPanel");
         const availabilityPanel = document.getElementById("availabilityPanel");
         const calendarPanel = document.getElementById("calendarPanel");
         const locationInput = document.getElementById("location");
@@ -236,8 +242,9 @@
         let currentAdmin = null;
         let applications = [];
         let appointments = [];
+        let selectedAvailabilityIndex = -1;
         let confirmResolver = null;
-        const shelterAvailability = {
+        const staffOperationWindows = {
             0: [],
             1: ["09:00", "10:00", "11:00", "13:00", "14:00", "15:00", "16:00"],
             2: ["09:00", "10:00", "11:00", "13:00", "14:00", "15:00", "16:00"],
@@ -256,8 +263,8 @@
             saveBtn.classList.toggle("opacity-70", isSaving);
             saveBtn.classList.toggle("cursor-not-allowed", isSaving);
             saveBtn.innerHTML = isSaving
-                ? `<span class="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin"></span> Scheduling...`
-                : `<i data-lucide="calendar-plus" class="w-5 h-5"></i> Schedule Visit`;
+                ? `<span class="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin"></span> Proposing...`
+                : `<i data-lucide="calendar-plus" class="w-5 h-5"></i> Propose Home Visit`;
             lucide.createIcons();
         }
 
@@ -338,7 +345,10 @@
 
         function canScheduleVisit(app) {
             const status = String(app?.status || "pending").toLowerCase();
-            return status === "reviewing" || status === "under review";
+            return (status === "reviewing" || status === "under review")
+                && app.homeVisitAvailabilityStatus === "submitted"
+                && app.homeVisitAddressConfirmed === true
+                && Boolean(app.confirmedHomeVisitAddress);
         }
 
         async function queueEmail(to, subject, html) {
@@ -384,6 +394,16 @@
             });
         }
 
+        function formatAvailabilityDate(value) {
+            const date = new Date(`${value}T00:00`);
+            return Number.isNaN(date.getTime()) ? String(value || "Date not set") : date.toLocaleDateString([], {
+                weekday: "long",
+                year: "numeric",
+                month: "long",
+                day: "numeric"
+            });
+        }
+
         function dateKey(value) {
             const date = value?.toDate ? value.toDate() : new Date(value);
             if (Number.isNaN(date.getTime())) return "";
@@ -408,8 +428,8 @@
 
             return appointments
                 .filter((appointment) => {
-                    const status = String(appointment.status || "scheduled").toLowerCase();
-                    return status !== "cancelled" && dateKey(appointmentDateTime(appointment)) === visitDateInput.value;
+                    const status = String(appointment.status || "scheduled").toLowerCase().replaceAll(" ", "_");
+                    return ["proposed", "scheduled"].includes(status) && dateKey(appointmentDateTime(appointment)) === visitDateInput.value;
                 })
                 .sort((a, b) => {
                     const aDate = appointmentDateTime(a)?.toDate ? appointmentDateTime(a).toDate() : new Date(appointmentDateTime(a));
@@ -422,16 +442,31 @@
             if (!visitDateInput.value) return [];
             const date = new Date(`${visitDateInput.value}T00:00`);
             if (Number.isNaN(date.getTime())) return [];
-            return shelterAvailability[date.getDay()] || [];
+            return staffOperationWindows[date.getDay()] || [];
         }
 
         function selectedApplicationUnavailableDates() {
             return parseUnavailableDates(selectedApplication()?.unavailableVisitDates);
         }
 
+        function currentAvailabilityForDate(dateValue = visitDateInput.value) {
+            const options = selectedAvailabilityOptions();
+            if (!Array.isArray(options)) return [];
+            const selectedOption = options[selectedAvailabilityIndex];
+            if (selectedOption) return selectedOption.date === dateValue ? [selectedOption] : [];
+            return options.filter((option) => option.date === dateValue);
+        }
+
         function selectedDateIsUserUnavailable(dateValue = visitDateInput.value) {
             if (!dateValue) return false;
+            const options = selectedAvailabilityOptions();
+            if (Array.isArray(options) && options.length) return !options.some((option) => option.date === dateValue);
             return selectedApplicationUnavailableDates().has(dateValue);
+        }
+
+        function selectedTimeFitsCurrentAvailability(timeValue, dateValue = visitDateInput.value) {
+            const ranges = currentAvailabilityForDate(dateValue);
+            return ranges.length > 0 && ranges.some((option) => timeValue >= option.availableFrom && timeValue < option.availableUntil);
         }
 
         function selectedTimeIsBooked() {
@@ -448,14 +483,14 @@
 
             if (selectedDateIsUserUnavailable()) {
                 visitTimeInput.value = "";
-                visitTimeSlots.innerHTML = `<p class="col-span-2 text-sm text-red-600 font-medium">This date is marked unavailable by the applicant.</p>`;
+                visitTimeSlots.innerHTML = `<p class="col-span-2 text-sm text-red-600 font-medium">This date is outside the adopter's current Home Visit availability.</p>`;
                 return;
             }
 
             const times = selectedDateAvailability();
             if (!times.length) {
                 visitTimeInput.value = "";
-                visitTimeSlots.innerHTML = `<p class="col-span-2 text-sm text-gray-500">The shelter is closed on this date.</p>`;
+                visitTimeSlots.innerHTML = `<p class="col-span-2 text-sm text-gray-500">No HALAS staff Home Visit windows are configured for this date.</p>`;
                 return;
             }
 
@@ -467,7 +502,8 @@
                 const slotDate = new Date(`${visitDateInput.value}T${time}`);
                 const isPast = slotDate.getTime() <= now;
                 const isBooked = bookedTimes.has(time);
-                const isDisabled = isPast || isBooked;
+                const outsideAvailability = !selectedTimeFitsCurrentAvailability(time);
+                const isDisabled = isPast || isBooked || outsideAvailability;
                 const isSelected = visitTimeInput.value === time && !isDisabled;
 
                 if (isSelected) selectedStillValid = true;
@@ -478,7 +514,7 @@
                         ? "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed"
                         : "border-gray-200 bg-white text-gray-800 hover:border-blue-300 hover:bg-blue-50";
 
-                const statusText = isBooked ? "Booked" : isPast ? "Past" : "Available";
+                const statusText = isBooked ? "Booked" : isPast ? "Past" : outsideAvailability ? "Outside adopter availability" : "Available";
 
                 return `
                     <button type="button" data-time="${time}" ${isDisabled ? "disabled" : ""} class="time-slot rounded-lg border px-3 py-2 text-left transition-colors ${stateClass}">
@@ -600,8 +636,8 @@
                     <div class="flex gap-3 items-start">
                         <i data-lucide="alert-circle" class="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5"></i>
                         <div>
-                            <p class="text-sm font-semibold text-red-900">Applicant unavailable</p>
-                            <p class="text-sm text-red-700 mt-1">This date was listed by the applicant as unavailable. Choose another date.</p>
+                            <p class="text-sm font-semibold text-red-900">Outside current availability</p>
+                            <p class="text-sm text-red-700 mt-1">The adopter did not include this date in their current Home Visit options.</p>
                         </div>
                     </div>
                 `;
@@ -665,14 +701,14 @@
             }
             openSection.append(openList);
 
-            const shelterSection = availabilitySection("Shelter availability");
-            shelterSection.append(createTextElement(
+            const staffSection = availabilitySection("HALAS staff operation windows");
+            staffSection.append(createTextElement(
                 document,
                 "p",
                 "text-sm text-gray-600",
                 standardVisitTimes.length
                     ? standardVisitTimes.map(formatTimeLabel).join(", ")
-                    : "Shelter is closed on this date."
+                    : "No staff Home Visit windows are configured for this date."
             ));
 
             const bookedSection = availabilitySection("Booked visits");
@@ -708,7 +744,7 @@
             }
             bookedSection.append(bookedList);
 
-            content.append(openSection, shelterSection, bookedSection);
+            content.append(openSection, staffSection, bookedSection);
             availabilityPanel.replaceChildren(header, content);
             lucide.createIcons();
         }
@@ -721,7 +757,7 @@
 
         function renderCalendarPanel() {
             const appRecord = selectedApplication();
-            const unavailableDates = parseUnavailableDates(appRecord?.unavailableVisitDates);
+            const submittedDates = new Set(selectedAvailabilityOptions(appRecord).map((option) => option.date));
             const today = new Date();
             today.setHours(0, 0, 0, 0);
 
@@ -729,7 +765,7 @@
                 const date = new Date(today);
                 date.setDate(today.getDate() + index);
                 const key = dateKey(date);
-                const daySlots = shelterAvailability[date.getDay()] || [];
+                const daySlots = staffOperationWindows[date.getDay()] || [];
                 const dayVisits = appointments.filter((visit) => {
                     const status = String(visit.status || "scheduled").toLowerCase();
                     return status !== "cancelled" && dateKey(appointmentDateTime(visit)) === key;
@@ -737,7 +773,7 @@
                 const bookedCount = dayVisits.filter((visit) => !String(visit.status || "").toLowerCase().includes("request")).length;
                 const requestCount = dayVisits.filter((visit) => String(visit.status || "").toLowerCase().includes("requested")).length;
                 const openCount = Math.max(daySlots.length - bookedCount, 0);
-                const isUnavailable = unavailableDates.has(key);
+                const isUnavailable = submittedDates.size > 0 ? !submittedDates.has(key) : selectedApplicationUnavailableDates().has(key);
                 const isSelected = visitDateInput.value === key;
                 const tone = isUnavailable
                     ? "border-red-200 bg-red-50"
@@ -752,7 +788,7 @@
                         <p class="font-bold text-gray-900">${date.toLocaleDateString([], { month: "short", day: "numeric" })}</p>
                         <p class="text-xs text-gray-600 mt-2">${openCount} open / ${bookedCount} booked</p>
                         ${requestCount ? `<p class="text-xs text-amber-700">${requestCount} pending request</p>` : ""}
-                        ${isUnavailable ? `<p class="text-xs font-semibold text-red-700">Applicant unavailable</p>` : ""}
+                        ${isUnavailable ? `<p class="text-xs font-semibold text-red-700">Outside submitted options</p>` : ""}
                         ${!daySlots.length ? `<p class="text-xs text-gray-500">Shelter closed</p>` : ""}
                     </button>
                 `;
@@ -764,7 +800,7 @@
                     <i data-lucide="calendar-range" class="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5"></i>
                     <div>
                         <p class="text-sm font-semibold text-gray-900">Calendar overview</p>
-                        <p class="text-sm text-gray-500 mt-1">Green dates have open shelter slots. Red dates match the user's unavailable dates.</p>
+                        <p class="text-sm text-gray-500 mt-1">Green dates match submitted adopter availability and have open staff slots.</p>
                     </div>
                 </div>
                 <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">${cards}</div>
@@ -777,6 +813,9 @@
                         visitTimeInput.value = "";
                     }
                     visitDateInput.value = button.dataset.date;
+                    selectedAvailabilityIndex = selectedAvailabilityOptions()
+                        .findIndex((option) => option.date === button.dataset.date);
+                    renderAdopterAvailabilityPanel();
                     refreshScheduleChecks();
                 });
             });
@@ -800,7 +839,11 @@
                 }))
                 .filter((app) => {
                     const status = String(app.status || "pending").toLowerCase();
-                    return ["reviewing", "under review"].includes(status) && (app.userId || app.applicantId);
+                    return ["reviewing", "under review"].includes(status)
+                        && app.homeVisitAvailabilityStatus === "submitted"
+                        && app.homeVisitAddressConfirmed === true
+                        && app.confirmedHomeVisitAddress
+                        && (app.userId || app.applicantId);
                 });
 
             if (!applications.length) {
@@ -838,16 +881,135 @@
                 ...docSnap.data()
             }));
             renderAvailabilityPanel();
+            renderAdopterAvailabilityPanel();
         }
 
         function selectedApplication() {
             return applications.find((app) => app.id === applicationSelect.value) || null;
         }
 
+        function selectedApplicationAppointment(appRecord = selectedApplication()) {
+            if (!appRecord) return null;
+            return appointments.find((appointment) =>
+                appointment.id === appRecord.activeAppointmentId || appointment.applicationId === appRecord.id
+            ) || null;
+        }
+
+        function selectedAvailabilityOptions(appRecord = selectedApplication()) {
+            const appointment = selectedApplicationAppointment(appRecord);
+            if (String(appointment?.status || "").toLowerCase().replaceAll(" ", "_") === "reschedule_requested"
+                && Array.isArray(appointment.replacementAvailabilityOptions)) {
+                return appointment.replacementAvailabilityOptions;
+            }
+            return Array.isArray(appRecord?.homeVisitAvailabilityOptions) ? appRecord.homeVisitAvailabilityOptions : [];
+        }
+
+        function renderAdopterAvailabilityPanel() {
+            const appRecord = selectedApplication();
+            const options = selectedAvailabilityOptions(appRecord);
+            const appointment = selectedApplicationAppointment(appRecord);
+            const replacementRequest = String(appointment?.status || "").toLowerCase().replaceAll(" ", "_") === "reschedule_requested";
+
+            adopterAvailabilityPanel.replaceChildren();
+            adopterAvailabilityPanel.append(
+                createTextElement(
+                    document,
+                    "p",
+                    "text-xs font-bold uppercase tracking-wider text-indigo-600",
+                    replacementRequest ? "Suggested Replacement Availability" : "Adopter Availability"
+                )
+            );
+
+            if (!appRecord) {
+                adopterAvailabilityPanel.append(createTextElement(
+                    document,
+                    "p",
+                    "mt-2 text-sm text-indigo-900",
+                    "Select an application to view the adopter's submitted options."
+                ));
+                return;
+            }
+
+            if (!options.length) {
+                adopterAvailabilityPanel.append(createTextElement(
+                    document,
+                    "p",
+                    "mt-2 text-sm font-semibold text-red-700",
+                    "No current Home Visit availability was submitted."
+                ));
+                return;
+            }
+
+            if (replacementRequest) {
+                adopterAvailabilityPanel.append(createTextElement(
+                    document,
+                    "p",
+                    "mt-2 text-sm text-indigo-900",
+                    "The adopter suggested these ranges. Select one, then propose the exact Home Visit time."
+                ));
+                if (appointment.requestNote) {
+                    adopterAvailabilityPanel.append(createTextElement(
+                        document,
+                        "p",
+                        "mt-2 whitespace-pre-wrap text-sm text-indigo-800",
+                        `Notes: ${appointment.requestNote}`
+                    ));
+                }
+            }
+
+            const optionList = document.createElement("div");
+            optionList.className = "mt-4 space-y-3";
+            options.forEach((option, index) => {
+                const selected = selectedAvailabilityIndex === index;
+                const card = document.createElement("div");
+                card.className = `flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${selected ? "border-indigo-500 bg-white ring-2 ring-indigo-100" : "border-indigo-200 bg-white"}`;
+
+                const details = document.createElement("div");
+                details.append(
+                    createTextElement(document, "p", "text-xs font-bold uppercase tracking-wide text-indigo-500", `Option ${index + 1}`),
+                    createTextElement(document, "p", "mt-1 font-bold text-gray-950", formatAvailabilityDate(option.date)),
+                    createTextElement(document, "p", "text-sm font-semibold text-indigo-800", `${formatTimeLabel(option.availableFrom)} – ${formatTimeLabel(option.availableUntil)}`)
+                );
+
+                const selectButton = document.createElement("button");
+                selectButton.type = "button";
+                selectButton.textContent = selected ? "Selected" : "Select";
+                selectButton.className = selected
+                    ? "rounded-xl bg-indigo-100 px-4 py-2 text-sm font-semibold text-indigo-800"
+                    : "rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700";
+                selectButton.addEventListener("click", () => {
+                    selectedAvailabilityIndex = index;
+                    visitDateInput.value = option.date;
+                    visitTimeInput.value = "";
+                    renderAdopterAvailabilityPanel();
+                    refreshScheduleChecks();
+                });
+
+                card.append(details, selectButton);
+                optionList.append(card);
+            });
+            adopterAvailabilityPanel.append(optionList);
+
+            const selectedOption = options[selectedAvailabilityIndex];
+            if (selectedOption) {
+                const selectedSummary = document.createElement("div");
+                selectedSummary.className = "mt-4 rounded-xl border border-indigo-300 bg-indigo-100 p-4";
+                selectedSummary.append(
+                    createTextElement(document, "p", "text-xs font-bold uppercase tracking-wider text-indigo-600", "Selected Availability"),
+                    createTextElement(document, "p", "mt-1 font-bold text-indigo-950", formatAvailabilityDate(selectedOption.date)),
+                    createTextElement(document, "p", "text-sm font-semibold text-indigo-900", `${formatTimeLabel(selectedOption.availableFrom)} – ${formatTimeLabel(selectedOption.availableUntil)}`),
+                    createTextElement(document, "p", "mt-2 text-sm text-indigo-800", "Choose the exact Home Visit time inside this range below.")
+                );
+                adopterAvailabilityPanel.append(selectedSummary);
+            }
+        }
+
         function renderPreview() {
             const appRecord = selectedApplication();
 
             if (!appRecord) {
+                locationInput.value = "";
+                renderAdopterAvailabilityPanel();
                 applicationPreview.replaceChildren(createTextElement(
                     document,
                     "p",
@@ -858,45 +1020,43 @@
                 return;
             }
 
+            locationInput.value = appRecord.confirmedHomeVisitAddress || "";
+
             const highlightOptions = {
                 wrapperClass: "rounded-lg border border-indigo-100 bg-indigo-50 p-3",
                 labelClass: "text-xs uppercase text-indigo-400 font-semibold",
                 valueClass: "font-semibold text-indigo-950"
             };
             applicationPreview.replaceChildren(
-                createLabeledValue(document, "Applicant", getApplicantName(appRecord)),
+                createLabeledValue(document, "Adopter", getApplicantName(appRecord)),
                 createLabeledValue(document, "Pet", getPetName(appRecord)),
-                createLabeledValue(document, "Contact", getApplicantEmail(appRecord) || appRecord.contactNumber),
+                createLabeledValue(document, "Contact", appRecord.confirmedContactNumber || appRecord.contactNumber || getApplicantEmail(appRecord)),
                 createLabeledValue(document, "Current Status", appRecord.status, { fallback: "pending" }),
-                createLabeledValue(document, "User Preferred Days", listValue(appRecord.preferredVisitDays), highlightOptions),
-                createLabeledValue(document, "User Preferred Times", listValue(appRecord.preferredVisitTimes), highlightOptions),
-                createLabeledValue(document, "Unavailable Dates", appRecord.unavailableVisitDates, {
-                    fallback: "Not provided",
-                    valueClass: "font-semibold text-gray-900 whitespace-pre-wrap"
-                }),
-                createLabeledValue(document, "Availability Notes", appRecord.visitAvailabilityNotes, {
+                createLabeledValue(document, "Confirmed Home Visit Address", appRecord.confirmedHomeVisitAddress, highlightOptions),
+                createLabeledValue(document, "Scheduling Notes", appRecord.homeVisitSchedulingNotes, {
                     fallback: "No notes provided.",
                     valueClass: "font-semibold text-gray-900 whitespace-pre-wrap"
                 })
             );
+            renderAdopterAvailabilityPanel();
             renderCalendarPanel();
         }
 
         async function scheduleVisit() {
             const appRecord = selectedApplication();
             if (!appRecord) {
-                showMessage("Select an Application", "Please select an application before scheduling a visit.", { type: "warning" });
+                showMessage("Select an Application", "Please select an application before proposing a Home Visit.", { type: "warning" });
                 return;
             }
 
             if (!canScheduleVisit(appRecord)) {
-                showMessage("Application Not Ready", "Mark the application under review before scheduling a visit.", { type: "warning" });
+                showMessage("Application Not Ready", "Request current availability and wait for the adopter to confirm their Home Visit address before proposing a schedule.", { type: "warning" });
                 return;
             }
 
             const scheduledAt = selectedVisitDateTime();
             if (!scheduledAt) {
-                showMessage("Choose a Time Slot", "Please choose a visit date and one available time slot.", { type: "warning" });
+                showMessage("Choose a Time Slot", "Please choose a Home Visit date and one available time within the adopter's submitted range.", { type: "warning" });
                 return;
             }
 
@@ -915,6 +1075,11 @@
                 return;
             }
 
+            if (!selectedTimeFitsCurrentAvailability(visitTimeInput.value)) {
+                showMessage("Outside Adopter Availability", "Choose a time within one of the adopter's current Home Visit ranges.", { type: "warning" });
+                return;
+            }
+
             const location = locationInput.value.trim();
             const note = noteInput.value.trim();
             const userId = appRecord.userId || appRecord.applicantId;
@@ -928,16 +1093,16 @@
             }
 
             const confirmed = await showConfirm(
-                "Schedule Visit?",
-                `Schedule ${applicantName}'s visit for ${petName} on ${scheduleText}?`,
-                "Schedule"
+                "Propose Home Visit?",
+                `Propose a Home Visit at ${applicantName}'s confirmed residential address for ${scheduleText}?`,
+                "Propose"
             );
             if (!confirmed) return;
 
             setSaving(true);
 
             try {
-                const result = await scheduleVisitAtomically(db, appRecord.id, {
+                const result = await proposeHomeVisitAtomically(db, appRecord.id, {
                     userId,
                     applicantId: userId,
                     applicantName,
@@ -950,15 +1115,16 @@
                     scheduleText,
                     location,
                     note,
-                    createdBy: currentAdmin.uid
+                    createdBy: currentAdmin.uid,
+                    proposedBy: currentAdmin.uid
                 });
 
-                if (result.created) {
+                if (result.created || result.updated) {
                     try {
                         await addDoc(collection(db, "notifications"), {
                             userId,
-                            title: "Visit Scheduled",
-                            message: `Your visit for ${petName} is scheduled for ${scheduleText}.`,
+                            title: "Home Visit Schedule Proposed",
+                            message: `HALAS proposed a Home Visit for ${petName} on ${scheduleText}. Confirm it or request another time from Home Visits.`,
                             type: "appointment",
                             status: "unread",
                             appointmentId: result.appointmentId,
@@ -969,14 +1135,14 @@
                         });
                         await queueEmail(
                             getApplicantEmail(appRecord),
-                            "Visit Scheduled",
-                            `<p>Your visit for <strong>${escapeHtml(petName)}</strong> is scheduled for <strong>${escapeHtml(scheduleText)}</strong>.</p>`
+                            "Home Visit Schedule Proposed",
+                            `<p>HALAS proposed a Home Visit for <strong>${escapeHtml(petName)}</strong> on <strong>${escapeHtml(scheduleText)}</strong>. Sign in to confirm or request another time.</p>`
                         );
                     } catch (notificationError) {
-                        console.warn("Visit notification failed after scheduling committed.", notificationError);
+                        console.warn("Home Visit notification failed after proposal committed.", notificationError);
                         showMessage(
-                            "Visit Scheduled",
-                            "The visit was saved, but its notification could not be sent.",
+                            "Home Visit Proposed",
+                            "The proposal was saved, but its notification could not be sent.",
                             { type: "warning", dashboardLink: true, redirectTo: "dashboard.html" }
                         );
                         return;
@@ -984,17 +1150,17 @@
                 }
 
                 showMessage(
-                    result.created ? "Visit Scheduled" : "Visit Already Scheduled",
+                    result.created ? "Home Visit Proposed" : "Home Visit Proposal Updated",
                     result.created
-                        ? `${applicantName}'s visit for ${petName} has been scheduled for ${scheduleText}.`
-                        : "This visit was already committed. No duplicate appointment or notification was created.",
+                        ? `${applicantName}'s Home Visit for ${petName} was proposed for ${scheduleText}. It is waiting for adopter confirmation.`
+                        : "The Home Visit proposal was updated. It is waiting for adopter confirmation.",
                     { type: "success", dashboardLink: true, redirectTo: "dashboard.html" }
                 );
                 await loadAppointments();
             } catch (error) {
-                console.error("Schedule visit error:", error);
+                console.error("Home Visit proposal error:", error);
                 showMessage(
-                    "Unable to Schedule Visit",
+                    "Unable to Propose Home Visit",
                     isWorkflowConflict(error)
                         ? `${error.message} Refresh the scheduler to view the latest state.`
                         : "A network or Firestore error prevented the visit from being scheduled.",
@@ -1007,6 +1173,7 @@
         }
 
         applicationSelect.addEventListener("change", () => {
+            selectedAvailabilityIndex = -1;
             visitDateInput.value = "";
             visitTimeInput.value = "";
             renderPreview();
@@ -1014,6 +1181,9 @@
         });
         visitDateInput.addEventListener("change", () => {
             visitTimeInput.value = "";
+            const options = selectedAvailabilityOptions();
+            selectedAvailabilityIndex = options.findIndex((option) => option.date === visitDateInput.value);
+            renderAdopterAvailabilityPanel();
             if (selectedDateIsUserUnavailable()) {
                 showMessage("Applicant Unavailable", "The applicant marked this date as unavailable. Please choose another date.", { type: "warning" });
                 visitDateInput.value = "";

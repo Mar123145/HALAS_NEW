@@ -55,14 +55,23 @@ test("the shared guard revalidates Firebase authentication on page restoration",
     assert.match(guard, /window\.addEventListener\("pageshow"/);
     assert.match(guard, /window\.location\.replace\(url\)/);
     assert.match(guard, /if \(!user\)/);
+    assert.match(guard, /await user\.reload\(\)/);
+    assert.match(guard, /!auth\.currentUser\.emailVerified \|\| role !== "user"/);
 });
 
 test("the shared guard revalidates the admin role after a cached admin page is restored", async () => {
     const guard = await readFile(new URL("../protected-page.mjs", import.meta.url), "utf8");
 
-    assert.match(guard, /if \(!isAdminPage\) return/);
     assert.match(guard, /getDoc\(doc\(getFirestore\(app\), "users", user\.uid\)\)/);
     assert.match(guard, /if \(role !== "admin"\) replacePage\(userDashboardUrl\)/);
+});
+
+test("the shared guard requires an exact adopter role on adopter-only pages", async () => {
+    const guard = await readFile(new URL("../protected-page.mjs", import.meta.url), "utf8");
+
+    assert.match(guard, /if \(isAdminPage\)/);
+    assert.match(guard, /role !== "user"/);
+    assert.match(guard, /role === "admin" \? adminDashboardUrl : loginUrl/);
 });
 
 test("public signup remains outside the protected-page guard", async () => {

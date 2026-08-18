@@ -11,6 +11,32 @@ This copy is configured for Firebase project `feedsight-production`.
 4. Provision Firebase Storage before deploying `storage.rules` or using pet image uploads.
 5. Keep the old Firebase projects available until production testing is complete.
 
+## Brevo authentication emails
+
+Signup verification and forgot-password emails are sent through Brevo templates
+from callable Cloud Functions. Reset links open the website's
+`reset-password.html` handler, which verifies the one-time code with Firebase
+before accepting a new password.
+
+1. In Brevo, create and activate transactional template `1` for verification and
+   template `2` for password reset. Both templates must use a verified sender.
+2. Use `{{ params.USER_NAME }}` for the recipient name and
+   `{{ params.ACTION_URL }}` for the verification/reset button URL.
+3. In Brevo's **SMTP & API > API Keys** tab, create an API v3 key. Do not use the
+   SMTP key from the SMTP tab.
+4. Store the key securely (without quotes or extra spaces), then redeploy the two
+   functions so they bind the new secret version:
+
+```bash
+firebase functions:secrets:set BREVO_API_KEY
+firebase deploy --only functions:sendVerificationEmail,functions:sendPasswordResetEmailCustom
+```
+
+The template IDs and return URL default to `1`, `2`, and
+`https://feedsight-production.web.app`. They can be overridden with the
+`BREVO_VERIFY_TEMPLATE_ID`, `BREVO_RESET_TEMPLATE_ID`, and `APP_BASE_URL`
+Firebase parameter values during deployment.
+
 ## First admin account
 
 New website sign-ups are intentionally created with `role: "user"`.
@@ -51,5 +77,6 @@ After deployment:
 - Open `https://feedsight-production.web.app/`.
 - Create a test user and verify a `users/{UID}` document is created.
 - Verify the email verification link returns to the new production site.
+- Request a password reset and verify Brevo template `2` arrives and its link works.
 - Create an admin account as described above and test the admin portal.
 - Test pet image upload only after Storage is provisioned and its rules are deployed.

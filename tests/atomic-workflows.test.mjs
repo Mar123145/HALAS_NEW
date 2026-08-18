@@ -15,6 +15,8 @@ test("state-dependent admin workflows are implemented with Firestore transaction
         "approveApplicationAtomically",
         "rejectApplicationAtomically",
         "scheduleHandoverAtomically",
+        "confirmHandoverAtomically",
+        "requestHandoverRescheduleAtomically",
         "completeAdoptionAtomically",
         "cancelAdoptionAtomically",
         "scheduleVisitAtomically",
@@ -70,10 +72,13 @@ test("adopter withdrawal uses the shared transaction before notifying admins", a
     assert.doesNotMatch(applications, /updateDoc\([^)]*applications[\s\S]{0,300}status:\s*"withdrawn"/);
 });
 
-test("visit scheduling no longer creates an appointment before updating its application", async () => {
+test("Home Visit proposal is atomic and does not prematurely schedule the application", async () => {
     const scheduler = await source("admin/schedule-visit.html");
-    assert.match(scheduler, /await scheduleVisitAtomically\(db, appRecord\.id/);
+    const workflows = await source("admin/firestore-workflows.mjs");
+    assert.match(scheduler, /await proposeHomeVisitAtomically\(db, appRecord\.id/);
     assert.doesNotMatch(scheduler, /addDoc\(collection\(db, "appointments"\)/);
+    assert.match(workflows, /status:\s*"proposed"/);
+    assert.match(workflows, /status:\s*"reviewing"/);
 });
 
 test("both approval entry points use the shared atomic workflow", async () => {
@@ -91,7 +96,8 @@ test("approval transaction discovers canonical competing visits, audits cancella
     const workflows = await source("admin/firestore-workflows.mjs");
     assert.match(workflows, /const canonicalId = `\$\{reference\.id\}_visit`/);
     assert.match(workflows, /transaction\.get\(reference\)/);
-    assert.match(workflows, /\["scheduled", "reschedule requested", "cancel requested"\]\.includes/);
+    assert.match(workflows, /ACTIVE_APPOINTMENT_STATUSES\.has\(normalizedStatus\(appointment\.data\.status\)\)/);
+    assert.match(workflows, /\["proposed", "scheduled"\]\.includes\(canonicalAppointmentStatus/);
     assert.match(workflows, /slot\.data\(\)\.appointmentId !== appointment\.id/);
     assert.match(workflows, /slot\.data\(\)\.applicationId !== appointment\.data\.applicationId/);
     assert.match(workflows, /cancelledAt:\s*serverTimestamp\(\)/);
@@ -108,7 +114,7 @@ test("competing applicant notifications are post-commit and mention cancelled up
         const notification = page.indexOf("notifyCompetingApplicants(result.competingApplications)", approval);
         assert.ok(approval >= 0 && notification > approval);
         assert.match(page, /item\.appointmentCancelled/);
-        assert.match(page, /Any upcoming visit associated with this application has also been cancelled/);
+        assert.match(page, /Any upcoming Home Visit associated with this application has also been cancelled/);
     }
 });
 
@@ -118,9 +124,9 @@ test("cancelled visits are excluded from adopter upcoming visits and shown as no
         source("admin/dashboard.html")
     ]);
     assert.match(userDashboard, /const activeAppointments = appointments\.filter\(\(visit\) => \[/);
-    assert.match(userDashboard, /"scheduled",\s*"reschedule requested",\s*"cancel requested"/);
-    assert.match(adminDashboard, /if \(status === "cancelled"\)/);
-    assert.match(adminDashboard, /Visit cancelled/);
+    assert.match(userDashboard, /"proposed",\s*"scheduled",\s*"reschedule_requested",\s*"cancel_requested"/);
+    assert.match(adminDashboard, /\["cancelled", "unable_to_complete"\]\.includes\(status\)/);
+    assert.match(adminDashboard, /Visit Cancelled/);
 });
 
 test("both rejection entry points require a reason and use the shared atomic workflow", async () => {

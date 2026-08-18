@@ -25,7 +25,7 @@ test("admin messages uses the established admin navigation and dashboard content
     assert.match(html, /max-w-7xl mx-auto px-4 sm:px-6 lg:px-8/);
     assert.match(html, /href="dashboard.html"[^>]*>Dashboard<\/a>/);
     assert.match(html, /href="add-pet.html"[^>]*>Add Animal<\/a>/);
-    assert.match(html, /href="schedule-visit.html"[^>]*>Schedule Visit<\/a>/);
+    assert.match(html, /href="schedule-visit.html"[^>]*>Propose Home Visit<\/a>/);
     assert.match(html, /href="messages.html" aria-current="page"/);
     assert.match(html, /bg-white border border-gray-200 rounded-xl shadow-sm/);
     assert.doesNotMatch(html, /lg:grid-cols-\[260px_minmax\(0,1fr\)\]/);

@@ -43,9 +43,11 @@ function ensureDialog() {
 export function showFeedbackMessage(message, { title = "Unable to Complete", tone = "red" } = {}) {
     const dialog = ensureDialog();
     const warning = tone === "amber";
+    const success = tone === "green";
     dialog.title.textContent = title;
     dialog.text.textContent = String(message || "Please try again.");
-    dialog.icon.className = `w-14 h-14 rounded-full ${warning ? "bg-amber-50 text-amber-700" : "bg-red-50 text-red-600"} flex items-center justify-center mx-auto mb-4`;
+    dialog.icon.textContent = success ? "✓" : "!";
+    dialog.icon.className = `w-14 h-14 rounded-full ${success ? "bg-green-50 text-green-700" : warning ? "bg-amber-50 text-amber-700" : "bg-red-50 text-red-600"} flex items-center justify-center mx-auto mb-4`;
     dialog.overlay.classList.remove("hidden");
     dialog.closeButton.focus();
 }

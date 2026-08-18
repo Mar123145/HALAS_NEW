@@ -8,6 +8,7 @@ const auth = getAuth(app);
 const isAdminPage = window.location.pathname.replaceAll("\\", "/").includes("/admin/");
 const loginUrl = new URL(isAdminPage ? "./admin-login.html" : "./login.html", import.meta.url).href;
 const userDashboardUrl = new URL("./user/dashboard.html", import.meta.url).href;
+const adminDashboardUrl = new URL("./admin/dashboard.html", import.meta.url).href;
 let redirecting = false;
 
 function replacePage(url) {
@@ -27,12 +28,21 @@ async function requireCurrentAccess() {
         return;
     }
 
-    if (!isAdminPage) return;
-
     try {
+        await user.reload();
+        if (!auth.currentUser) {
+            replacePage(loginUrl);
+            return;
+        }
         const profile = await getDoc(doc(getFirestore(app), "users", user.uid));
-        const role = profile.exists() ? String(profile.data().role || "user").toLowerCase() : "user";
-        if (role !== "admin") replacePage(userDashboardUrl);
+        const role = profile.exists() ? String(profile.data().role || "").trim().toLowerCase() : "";
+        if (isAdminPage) {
+            if (role !== "admin") replacePage(userDashboardUrl);
+            return;
+        }
+        if (!auth.currentUser.emailVerified || role !== "user") {
+            replacePage(role === "admin" ? adminDashboardUrl : loginUrl);
+        }
     } catch (error) {
         console.error("Protected page authorization check failed:", error);
         replacePage(loginUrl);

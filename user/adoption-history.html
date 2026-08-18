@@ -69,11 +69,11 @@
         }
 
         function badgeClass(status) {
-            const normalized = normalizeStatus(status);
-            if (normalized === "approved" || normalized === "visit completed") return "bg-green-100 text-green-700";
+            const normalized = normalizeStatus(status).replaceAll(" ", "_");
+            if (normalized === "approved" || normalized === "visit_completed" || normalized === "home_visit_completed") return "bg-green-100 text-green-700";
             if (normalized === "rejected" || normalized === "cancelled") return "bg-red-100 text-red-700";
             if (normalized === "withdrawn") return "bg-slate-200 text-slate-700";
-            if (normalized === "visit scheduled" || normalized === "reviewing" || normalized === "under review") return "bg-blue-100 text-blue-700";
+            if (["visit_scheduled", "home_visit_scheduled", "reviewing", "under_review"].includes(normalized)) return "bg-blue-100 text-blue-700";
             return "bg-yellow-100 text-yellow-700";
         }
 
@@ -158,7 +158,10 @@
                                 <div class="flex flex-wrap items-center justify-between gap-3">
                                     <div>
                                         <p class="text-xs uppercase text-indigo-500 font-semibold">Adoption Status</p>
-                                        <p class="text-sm text-gray-600 mt-1">Approved: ${formatDate(adoption.approvalDate)} &bull; Handover: ${formatDate(adoption.handoverDate)} &bull; Completed: ${formatDate(adoption.completedAt)}</p>
+                                        <p class="text-sm text-gray-600 mt-1">Approved: ${formatDate(adoption.approvalDate)} &bull; Handover: ${formatDate(adoption.handoverScheduledAt || adoption.handoverDate)} &bull; Completed: ${formatDate(adoption.completedAt)}</p>
+                                        <p class="mt-2 text-sm text-gray-700"><span class="font-semibold">Handover status:</span> ${escapeHtml(adoptionLabel(adoption.handoverStatus || "not_scheduled"))}</p>
+                                        ${adoption.handoverLocation ? `<p class="text-sm text-gray-700"><span class="font-semibold">Location:</span> ${escapeHtml(adoption.handoverLocation)}</p>` : ""}
+                                        ${adoption.handoverInstructions ? `<p class="mt-1 whitespace-pre-wrap text-sm text-gray-700"><span class="font-semibold">Instructions:</span> ${escapeHtml(adoption.handoverInstructions)}</p>` : ""}
                                     </div>
                                     <span class="px-3 py-1 rounded-full text-xs font-semibold ${adoptionBadgeClass(adoption.status)}">${escapeHtml(adoptionLabel(adoption.status))}</span>
                                 </div>

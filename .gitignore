@@ -4,3 +4,19 @@
 dist/
 build/
 .next/
+# Firebase local files
+.firebase/
+firebase-debug.log
+firestore-debug.log
+
+# Firebase Functions environment files
+functions/.env*
+.env
+.env.*
+
+# Dependencies
+node_modules/
+functions/node_modules/
+
+# Logs
+*.log

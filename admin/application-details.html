@@ -17,7 +17,7 @@
             <div class="hidden md:flex items-center gap-1">
                 <a href="dashboard.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Dashboard</a>
                 <a href="add-pet.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Add Animal</a>
-                <a href="schedule-visit.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Schedule Visit</a>
+                <a href="schedule-visit.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Home Visits</a>
                 <a href="messages.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Messages</a>
                 <button id="logoutBtn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl"><i data-lucide="log-out" class="w-4 h-4"></i>Log Out</button>
             </div>
@@ -64,7 +64,12 @@
                 </div>
 
                 <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-6">
-                    <h2 class="text-2xl font-bold text-gray-900 mb-5">Care Plan</h2>
+                    <h2 class="text-2xl font-bold text-gray-900 mb-5">Home Visit</h2>
+                    <div id="homeVisitDetails" class="grid md:grid-cols-2 gap-4"></div>
+                </div>
+
+                <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-6">
+                    <h2 class="text-2xl font-bold text-gray-900 mb-5">Adoption Motivation and Daily Care</h2>
                     <div id="careDetails" class="space-y-4"></div>
                 </div>
             </section>
@@ -81,11 +86,23 @@
                     <p class="text-sm text-gray-500 mb-4">Approval reserves the pet. Completion confirms the physical handover.</p>
                     <div id="adoptionDetails" class="space-y-3 text-sm"></div>
                     <div id="handoverControls" class="hidden mt-5 pt-5 border-t border-gray-200 space-y-3">
-                        <div>
-                            <label for="handoverDateInput" class="block text-sm font-semibold text-gray-700 mb-1">Adoption / Handover Date</label>
-                            <input id="handoverDateInput" type="datetime-local" class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <div id="handoverStateNotice" class="hidden rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950"></div>
+                        <div id="handoverRequestDetails" class="hidden rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"></div>
+                        <div id="handoverProposalControls" class="space-y-3">
+                            <div>
+                                <label for="handoverDateInput" class="block text-sm font-semibold text-gray-700 mb-1">Handover Date and Time *</label>
+                                <input id="handoverDateInput" type="datetime-local" class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div>
+                                <label for="handoverLocationInput" class="block text-sm font-semibold text-gray-700 mb-1">Location *</label>
+                                <input id="handoverLocationInput" type="text" maxlength="500" placeholder="HALAS Shelter" class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div>
+                                <label for="handoverInstructionsInput" class="block text-sm font-semibold text-gray-700 mb-1">Instructions (optional)</label>
+                                <textarea id="handoverInstructionsInput" rows="3" maxlength="1000" placeholder="Please bring one valid ID and a suitable pet carrier." class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                            </div>
+                            <button id="saveHandoverBtn" type="button" class="w-full px-4 py-2 border border-blue-200 text-blue-700 hover:bg-blue-50 rounded-xl font-semibold">Propose Handover</button>
                         </div>
-                        <button id="saveHandoverBtn" type="button" class="w-full px-4 py-2 border border-blue-200 text-blue-700 hover:bg-blue-50 rounded-xl font-semibold">Save Handover Date</button>
                         <button id="completeAdoptionBtn" type="button" class="w-full px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl font-semibold">Complete Adoption</button>
                         <button id="cancelAdoptionBtn" type="button" class="w-full px-4 py-2 border border-red-200 text-red-700 hover:bg-red-50 rounded-xl font-semibold">Cancel Adoption</button>
                     </div>
@@ -98,6 +115,25 @@
             </aside>
         </div>
     </main>
+
+    <div id="handoverProposalModal" class="hidden fixed inset-0 bg-black/40 z-[130] flex items-center justify-center px-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
+            <h2 class="text-2xl font-bold text-gray-900">Propose Handover Schedule?</h2>
+            <p id="handoverProposalSummary" class="mt-2 text-gray-600"></p>
+            <div class="mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4 space-y-3 text-sm">
+                <div><p class="font-semibold text-gray-700">Adopter</p><p id="handoverProposalAdopter" class="text-gray-900"></p></div>
+                <div><p class="font-semibold text-gray-700">Pet</p><p id="handoverProposalPet" class="text-gray-900"></p></div>
+                <div><p class="font-semibold text-gray-700">Date and Time</p><p id="handoverProposalDateTime" class="text-gray-900"></p></div>
+                <div><p class="font-semibold text-gray-700">Location</p><p id="handoverProposalLocation" class="text-gray-900 whitespace-pre-wrap"></p></div>
+                <div id="handoverProposalInstructionsGroup"><p class="font-semibold text-gray-700">Instructions</p><p id="handoverProposalInstructions" class="text-gray-900 whitespace-pre-wrap"></p></div>
+            </div>
+            <p class="mt-4 text-sm text-gray-600">The adopter will need to confirm this schedule before it becomes scheduled.</p>
+            <div class="grid grid-cols-2 gap-3 mt-6">
+                <button id="handoverProposalBackBtn" type="button" class="px-5 py-3 border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium rounded-xl">Go Back</button>
+                <button id="handoverProposalConfirmBtn" type="button" class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl disabled:opacity-60">Confirm Proposal</button>
+            </div>
+        </div>
+    </div>
 
     <div id="confirmModal" class="hidden fixed inset-0 bg-black/40 z-[130] flex items-center justify-center px-4">
         <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
@@ -165,6 +201,7 @@
             completeAdoptionAtomically,
             isWorkflowConflict,
             rejectApplicationAtomically,
+            requestHomeVisitAvailabilityAtomically,
             scheduleHandoverAtomically
         } from "./firestore-workflows.mjs";
 
@@ -184,6 +221,7 @@
         const pageSubtitle = document.getElementById("pageSubtitle");
         const applicantDetails = document.getElementById("applicantDetails");
         const homeDetails = document.getElementById("homeDetails");
+        const homeVisitDetails = document.getElementById("homeVisitDetails");
         const careDetails = document.getElementById("careDetails");
         const petDetails = document.getElementById("petDetails");
         const statusBadge = document.getElementById("statusBadge");
@@ -191,10 +229,25 @@
         const adoptionLifecycleSection = document.getElementById("adoptionLifecycleSection");
         const adoptionDetails = document.getElementById("adoptionDetails");
         const handoverControls = document.getElementById("handoverControls");
+        const handoverStateNotice = document.getElementById("handoverStateNotice");
+        const handoverRequestDetails = document.getElementById("handoverRequestDetails");
+        const handoverProposalControls = document.getElementById("handoverProposalControls");
         const handoverDateInput = document.getElementById("handoverDateInput");
+        const handoverLocationInput = document.getElementById("handoverLocationInput");
+        const handoverInstructionsInput = document.getElementById("handoverInstructionsInput");
         const saveHandoverBtn = document.getElementById("saveHandoverBtn");
         const completeAdoptionBtn = document.getElementById("completeAdoptionBtn");
         const cancelAdoptionBtn = document.getElementById("cancelAdoptionBtn");
+        const handoverProposalModal = document.getElementById("handoverProposalModal");
+        const handoverProposalSummary = document.getElementById("handoverProposalSummary");
+        const handoverProposalAdopter = document.getElementById("handoverProposalAdopter");
+        const handoverProposalPet = document.getElementById("handoverProposalPet");
+        const handoverProposalDateTime = document.getElementById("handoverProposalDateTime");
+        const handoverProposalLocation = document.getElementById("handoverProposalLocation");
+        const handoverProposalInstructionsGroup = document.getElementById("handoverProposalInstructionsGroup");
+        const handoverProposalInstructions = document.getElementById("handoverProposalInstructions");
+        const handoverProposalBackBtn = document.getElementById("handoverProposalBackBtn");
+        const handoverProposalConfirmBtn = document.getElementById("handoverProposalConfirmBtn");
         const confirmModal = document.getElementById("confirmModal");
         const confirmTitle = document.getElementById("confirmTitle");
         const confirmText = document.getElementById("confirmText");
@@ -219,25 +272,31 @@
         let currentApplication = null;
         let currentAdoption = null;
         let currentPet = null;
+        let currentAppointment = null;
         let confirmResolver = null;
         let confirmRequiresReason = false;
         let rejectionResolver = null;
         let workflowBusy = false;
+        let pendingHandoverProposal = null;
 
         function hideLoading() {
             loadingOverlay.classList.add("hidden");
         }
 
         function normalizeStatus(status) {
-            return String(status || "pending").trim().toLowerCase();
+            const normalized = String(status || "pending").trim().toLowerCase();
+            if (normalized === "under review") return "reviewing";
+            if (normalized === "visit scheduled") return "home_visit_scheduled";
+            if (normalized === "visit completed") return "home_visit_completed";
+            return normalized;
         }
 
         function badgeClass(status) {
             const normalized = normalizeStatus(status);
-            if (normalized === "approved" || normalized === "visit completed") return "bg-green-100 text-green-700";
+            if (normalized === "approved" || normalized === "home_visit_completed") return "bg-green-100 text-green-700";
             if (normalized === "rejected" || normalized === "cancelled") return "bg-red-100 text-red-700";
             if (normalized === "withdrawn") return "bg-slate-200 text-slate-700";
-            if (normalized === "reviewing" || normalized === "visit scheduled") return "bg-blue-100 text-blue-700";
+            if (normalized === "reviewing" || normalized === "home_visit_scheduled") return "bg-blue-100 text-blue-700";
             return "bg-yellow-100 text-yellow-700";
         }
 
@@ -265,20 +324,36 @@
                 ));
             }
 
-            if (status === "reviewing" || status === "under review") {
+            if (status === "reviewing" && !appRecord.homeVisitAvailabilityStatus) {
+                actions.push(actionButton(
+                    "Request Home Visit Availability",
+                    "w-full px-5 py-3 border border-indigo-300 text-indigo-700 hover:bg-indigo-50 rounded-xl font-medium",
+                    "request_home_visit_availability"
+                ));
+            }
+
+            if (status === "reviewing" && appRecord.homeVisitAvailabilityStatus === "requested") {
+                actions.push(createTextElement(document, "p", "rounded-xl bg-amber-50 p-3 text-sm text-amber-800", "Waiting for the adopter to confirm their address and submit current Home Visit availability."));
+            }
+
+            if (status === "reviewing" && appRecord.homeVisitAvailabilityStatus === "submitted") {
                 const link = document.createElement("a");
                 link.href = `schedule-visit.html?applicationId=${encodeURIComponent(applicationId)}`;
                 link.className = "block text-center w-full px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium";
-                link.textContent = "Schedule Visit";
+                link.textContent = currentAppointment ? "Propose Another Home Visit" : "Propose Home Visit";
                 actions.push(link);
             }
 
-            if (status === "visit completed") {
+            if (status === "home_visit_completed" && currentAppointment?.evaluationResult === "suitable") {
                 actions.push(actionButton(
                     "Approve Application",
                     "w-full px-5 py-3 bg-green-600 hover:bg-green-700 text-white rounded-xl font-medium",
                     "approved"
                 ));
+            }
+
+            if (status === "home_visit_completed" && currentAppointment?.evaluationResult !== "suitable") {
+                actions.push(createTextElement(document, "p", "rounded-xl bg-amber-50 p-3 text-sm text-amber-800", "Complete the Home Evaluation and mark the applicant Suitable before approving this application."));
             }
 
             if (!["approved", "rejected", "cancelled", "withdrawn"].includes(status)) {
@@ -308,11 +383,15 @@
                 button.classList.toggle("opacity-60", isBusy);
                 button.classList.toggle("cursor-not-allowed", isBusy);
             });
-            [saveHandoverBtn, completeAdoptionBtn, cancelAdoptionBtn].forEach((button) => {
+            [saveHandoverBtn, cancelAdoptionBtn].forEach((button) => {
                 button.disabled = isBusy;
                 button.classList.toggle("opacity-60", isBusy);
                 button.classList.toggle("cursor-not-allowed", isBusy);
             });
+            const completeDisabled = isBusy || !canCompleteHandoverNow();
+            completeAdoptionBtn.disabled = completeDisabled;
+            completeAdoptionBtn.classList.toggle("opacity-50", completeDisabled);
+            completeAdoptionBtn.classList.toggle("cursor-not-allowed", completeDisabled);
         }
 
         async function runOptionalSideEffect(label, operation) {
@@ -423,7 +502,7 @@
                 const data = item.data;
                 if (!data.userId && !data.applicantId) return;
                 const visitMessage = item.appointmentCancelled
-                    ? " Any upcoming visit associated with this application has also been cancelled."
+                    ? " Any upcoming Home Visit associated with this application has also been cancelled."
                     : "";
                 await addDoc(collection(db, "notifications"), {
                     userId: data.userId || data.applicantId,
@@ -481,8 +560,39 @@
                     return;
                 }
 
-                if (status === "approved" && normalizeStatus(currentApplication.status) !== "visit completed") {
-                    showMessage("Complete the visit before approving this application.", { title: "Visit Required", tone: "amber" });
+                if (status === "request_home_visit_availability") {
+                    if (currentStatus !== "reviewing") {
+                        showMessage("Only an application under review can proceed to Home Visit availability.", { title: "Action Not Available", tone: "amber" });
+                        return;
+                    }
+                    const confirmed = await showConfirm(
+                        "Request Home Visit Availability?",
+                        `Ask ${getApplicantName(currentApplication)} to confirm their residential address and submit two or three current Home Visit options?`,
+                        "Send Request",
+                        "blue"
+                    );
+                    if (!confirmed) return;
+                    setWorkflowBusy(true);
+                    await requestHomeVisitAvailabilityAtomically(db, applicationId, currentAdmin.uid);
+                    await runOptionalSideEffect("Home Visit availability notification", () => addDoc(collection(db, "notifications"), {
+                        userId: currentApplication.userId || currentApplication.applicantId,
+                        title: "Home Visit Availability Needed",
+                        message: `Your initial review for ${getPetName(currentApplication)} may proceed. Confirm your home address and submit two or three current Home Visit availability options from My Applications.`,
+                        type: "appointment",
+                        status: "unread",
+                        applicationId,
+                        petId: currentApplication.petId || "",
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp()
+                    }));
+                    await loadApplication();
+                    return;
+                }
+
+                if (status === "approved" && (normalizeStatus(currentApplication.status) !== "home_visit_completed"
+                    || currentAppointment?.status !== "completed"
+                    || currentAppointment?.evaluationResult !== "suitable")) {
+                    showMessage("Complete the Home Evaluation and mark the applicant Suitable before approving this application.", { title: "Home Evaluation Required", tone: "amber" });
                     return;
                 }
 
@@ -587,12 +697,22 @@
             careDetails.replaceChildren(
                 createDetailItem(document, "Pet Experience", appRecord.petExperience),
                 createDetailItem(document, "Daily Schedule", appRecord.dailySchedule),
-                createDetailItem(document, "Preferred Visit Days", listValue(appRecord.preferredVisitDays)),
-                createDetailItem(document, "Preferred Visit Times", listValue(appRecord.preferredVisitTimes)),
-                createDetailItem(document, "Unavailable Visit Dates", appRecord.unavailableVisitDates),
-                createDetailItem(document, "Availability Notes", appRecord.visitAvailabilityNotes),
                 createDetailItem(document, "Adoption Reason", appRecord.adoptionReason),
-                createDetailItem(document, "Care and Adjustment Plan", appRecord.carePlan)
+                createDetailItem(document, "Daily Pet Care", appRecord.carePlan)
+            );
+
+            const options = Array.isArray(appRecord.homeVisitAvailabilityOptions)
+                ? appRecord.homeVisitAvailabilityOptions.map((option) => `${option.date}: ${option.availableFrom}–${option.availableUntil}`).join("\n")
+                : "Not submitted";
+            homeVisitDetails.replaceChildren(
+                createDetailItem(document, "Availability Request", appRecord.homeVisitAvailabilityStatus || "Not requested"),
+                createDetailItem(document, "Confirmed Home Visit Address", appRecord.confirmedHomeVisitAddress, "Not confirmed"),
+                createDetailItem(document, "Confirmed Contact", appRecord.confirmedContactNumber, "Not confirmed"),
+                createDetailItem(document, "Current Availability Options", options),
+                createDetailItem(document, "Scheduling Notes", appRecord.homeVisitSchedulingNotes, "No notes"),
+                createDetailItem(document, "Home Visit Status", currentAppointment?.status, "No Home Visit proposed"),
+                createDetailItem(document, "Evaluation Result", currentAppointment?.evaluationResult, "Not evaluated"),
+                createDetailItem(document, "Evaluation Notes", currentAppointment?.evaluationNotes, "Not evaluated")
             );
 
             const petNodes = [
@@ -629,6 +749,13 @@
             return local.toISOString().slice(0, 16);
         }
 
+        function canCompleteHandoverNow() {
+            if (currentAdoption?.status !== "pending_handover"
+                || normalizeStatus(currentAdoption.handoverStatus) !== "scheduled") return false;
+            const scheduledAt = timestampDate(currentAdoption.handoverScheduledAt || currentAdoption.handoverDate);
+            return Boolean(scheduledAt && scheduledAt.getTime() <= Date.now());
+        }
+
         function lifecycleStatusLabel(status) {
             return String(status || "pending_handover")
                 .replaceAll("_", " ")
@@ -659,7 +786,10 @@
                 createDetailItem(document, "Pet Status", currentPet?.status),
                 createDetailItem(document, "Adoption Status", lifecycleStatusLabel(currentAdoption.status)),
                 createDetailItem(document, "Approved", formatLifecycleDate(currentAdoption.approvalDate)),
-                createDetailItem(document, "Handover", formatLifecycleDate(currentAdoption.handoverDate)),
+                createDetailItem(document, "Handover Status", lifecycleStatusLabel(currentAdoption.handoverStatus || "not_scheduled")),
+                createDetailItem(document, "Handover", formatLifecycleDate(currentAdoption.handoverScheduledAt || currentAdoption.handoverDate)),
+                createDetailItem(document, "Location", currentAdoption.handoverLocation || "Not set"),
+                createDetailItem(document, "Instructions", currentAdoption.handoverInstructions || "None"),
                 createDetailItem(document, "Completed", formatLifecycleDate(currentAdoption.completedAt))
             ];
             if (currentAdoption.status === "cancelled") {
@@ -673,10 +803,52 @@
             const isPending = currentAdoption.status === "pending_handover";
             handoverControls.classList.toggle("hidden", !isPending);
             if (isPending) {
-                handoverDateInput.value = inputDateTime(currentAdoption.handoverDate);
-                completeAdoptionBtn.disabled = !currentAdoption.handoverDate;
-                completeAdoptionBtn.classList.toggle("opacity-50", !currentAdoption.handoverDate);
-                completeAdoptionBtn.classList.toggle("cursor-not-allowed", !currentAdoption.handoverDate);
+                const handoverStatus = normalizeStatus(currentAdoption.handoverStatus || "not_scheduled");
+                handoverDateInput.value = inputDateTime(currentAdoption.handoverScheduledAt || currentAdoption.handoverDate);
+                handoverLocationInput.value = currentAdoption.handoverLocation || "";
+                handoverInstructionsInput.value = currentAdoption.handoverInstructions || "";
+                saveHandoverBtn.textContent = handoverStatus === "reschedule_requested" ? "Propose Another Handover" : "Propose Handover";
+                const canPropose = handoverStatus === "not_scheduled" || handoverStatus === "reschedule_requested";
+                handoverProposalControls.classList.toggle("hidden", !canPropose);
+                handoverStateNotice.classList.toggle("hidden", !["proposed", "scheduled"].includes(handoverStatus));
+                if (handoverStatus === "proposed") {
+                    handoverStateNotice.innerHTML = `
+                        <p class="font-bold">Waiting for Adopter Confirmation</p>
+                        <p class="mt-1">The handover proposal has been sent. Proposal controls are locked until the adopter confirms or requests another schedule.</p>
+                    `;
+                } else if (handoverStatus === "scheduled") {
+                    handoverStateNotice.innerHTML = `
+                        <p class="font-bold">Confirmed Handover</p>
+                        <p class="mt-1">${escapeHtml(formatLifecycleDate(currentAdoption.handoverScheduledAt || currentAdoption.handoverDate))}</p>
+                        <p>${escapeHtml(currentAdoption.handoverLocation || "HALAS Shelter")}</p>
+                        ${currentAdoption.handoverInstructions ? `<p class="mt-2">${escapeHtml(currentAdoption.handoverInstructions)}</p>` : ""}
+                    `;
+                } else {
+                    handoverStateNotice.replaceChildren();
+                }
+                const replacementOptions = Array.isArray(currentAdoption.handoverReplacementAvailability)
+                    ? currentAdoption.handoverReplacementAvailability
+                    : [];
+                handoverRequestDetails.classList.toggle("hidden", handoverStatus !== "reschedule_requested");
+                if (handoverStatus === "reschedule_requested") {
+                    const optionMarkup = replacementOptions.map((option, index) => `
+                        <div class="mt-2 rounded-lg border border-amber-200 bg-white p-3">
+                            <p class="font-semibold">Option ${index + 1}</p>
+                            <p>${escapeHtml(option.date)} &bull; ${escapeHtml(option.preferredTime)}</p>
+                        </div>
+                    `).join("");
+                    handoverRequestDetails.innerHTML = `
+                        <p class="font-bold">Handover Reschedule Requested</p>
+                        <p class="mt-1">Previous proposal: ${escapeHtml(formatLifecycleDate(currentAdoption.handoverScheduledAt || currentAdoption.handoverDate))}</p>
+                        <p class="mt-3 font-semibold">Adopter replacement availability</p>
+                        ${optionMarkup}
+                        <p class="mt-3"><span class="font-semibold">Notes:</span> ${escapeHtml(currentAdoption.handoverRescheduleNotes || "None")}</p>
+                    `;
+                }
+                const canComplete = canCompleteHandoverNow();
+                completeAdoptionBtn.disabled = !canComplete;
+                completeAdoptionBtn.classList.toggle("opacity-50", !canComplete);
+                completeAdoptionBtn.classList.toggle("cursor-not-allowed", !canComplete);
             }
         }
 
@@ -693,10 +865,13 @@
             }
 
             currentApplication = { id: appSnap.id, ...appSnap.data() };
-            const [adoptionSnap, petSnap] = await Promise.all([
+            const [adoptionSnap, petSnap, appointmentSnap] = await Promise.all([
                 getDoc(doc(db, "adoptions", applicationId)),
                 currentApplication.petId
                     ? getDoc(doc(db, "pets", currentApplication.petId))
+                    : Promise.resolve(null),
+                currentApplication.activeAppointmentId
+                    ? getDoc(doc(db, "appointments", currentApplication.activeAppointmentId))
                     : Promise.resolve(null)
             ]);
             currentAdoption = adoptionSnap.exists()
@@ -705,24 +880,56 @@
             currentPet = petSnap?.exists()
                 ? { id: petSnap.id, ...petSnap.data() }
                 : null;
+            currentAppointment = appointmentSnap?.exists()
+                ? { id: appointmentSnap.id, ...appointmentSnap.data() }
+                : null;
             renderApplication();
             detailsContent.classList.remove("hidden");
         }
 
-        saveHandoverBtn.addEventListener("click", async () => {
+        saveHandoverBtn.addEventListener("click", () => {
             if (workflowBusy || !currentAdoption || currentAdoption.status !== "pending_handover") return;
             const handoverDate = new Date(handoverDateInput.value);
+            const handoverLocation = handoverLocationInput.value.trim();
+            const handoverInstructions = handoverInstructionsInput.value.trim();
             if (!handoverDateInput.value || Number.isNaN(handoverDate.getTime()) || handoverDate.getTime() <= Date.now()) {
                 showMessage("Choose a valid future handover date and time.", { title: "Invalid Handover Schedule", tone: "amber" });
                 return;
             }
+            if (!handoverLocation) {
+                showMessage("Enter the handover location.", { title: "Handover Location Required", tone: "amber" });
+                return;
+            }
+            const adopterName = getApplicantName(currentApplication);
+            const petName = getPetName(currentApplication);
+            pendingHandoverProposal = { handoverDate, handoverLocation, handoverInstructions };
+            handoverProposalSummary.textContent = `You are about to propose this handover schedule to ${adopterName} for ${petName}.`;
+            handoverProposalAdopter.textContent = adopterName;
+            handoverProposalPet.textContent = petName;
+            handoverProposalDateTime.textContent = `${handoverDate.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })} — ${handoverDate.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+            handoverProposalLocation.textContent = handoverLocation;
+            handoverProposalInstructions.textContent = handoverInstructions;
+            handoverProposalInstructionsGroup.classList.toggle("hidden", !handoverInstructions);
+            handoverProposalModal.classList.remove("hidden");
+        });
+
+        handoverProposalBackBtn.addEventListener("click", () => {
+            if (workflowBusy) return;
+            pendingHandoverProposal = null;
+            handoverProposalModal.classList.add("hidden");
+        });
+
+        handoverProposalConfirmBtn.addEventListener("click", async () => {
+            if (workflowBusy || !pendingHandoverProposal || !currentAdoption || currentAdoption.status !== "pending_handover") return;
+            const { handoverDate, handoverLocation, handoverInstructions } = pendingHandoverProposal;
             try {
                 setWorkflowBusy(true);
-                const adoption = await scheduleHandoverAtomically(db, applicationId, handoverDate);
+                handoverProposalConfirmBtn.disabled = true;
+                const adoption = await scheduleHandoverAtomically(db, applicationId, currentAdmin.uid, handoverDate, handoverLocation, handoverInstructions);
                 const notified = await runOptionalSideEffect("Handover notification", () => addDoc(collection(db, "notifications"), {
                     userId: adoption.adopterId,
-                    title: "Adoption Handover Scheduled",
-                    message: `Your adoption handover for ${getPetName(currentApplication)} is scheduled for ${handoverDate.toLocaleString()}.`,
+                    title: "Handover Schedule Proposed",
+                    message: `HALAS proposed ${handoverDate.toLocaleString()} at ${handoverLocation} for ${getPetName(currentApplication)}. Please confirm or request another schedule.`,
                     type: "adoption",
                     status: "unread",
                     applicationId,
@@ -730,19 +937,22 @@
                     createdAt: serverTimestamp(),
                     updatedAt: serverTimestamp()
                 }));
+                pendingHandoverProposal = null;
+                handoverProposalModal.classList.add("hidden");
                 await loadApplication();
-                if (!notified) showMessage("The handover was saved, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
+                if (!notified) showMessage("The handover was proposed, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
             } catch (error) {
                 console.error("Handover scheduling error:", error);
                 showMessage(isWorkflowConflict(error) ? error.message : "Unable to save the handover date.");
             } finally {
                 setWorkflowBusy(false);
+                handoverProposalConfirmBtn.disabled = false;
             }
         });
 
         completeAdoptionBtn.addEventListener("click", async () => {
-            if (workflowBusy || !currentAdoption || currentAdoption.status !== "pending_handover" || !currentAdoption.handoverDate) return;
-            const handoverDate = timestampDate(currentAdoption.handoverDate);
+            if (workflowBusy || !currentAdoption || currentAdoption.status !== "pending_handover" || normalizeStatus(currentAdoption.handoverStatus) !== "scheduled") return;
+            const handoverDate = timestampDate(currentAdoption.handoverScheduledAt || currentAdoption.handoverDate);
             if (!handoverDate || handoverDate.getTime() > Date.now()) {
                 showMessage("The adoption can only be completed at or after the scheduled handover time.", { title: "Handover Not Ready", tone: "amber" });
                 return;

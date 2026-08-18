@@ -88,3 +88,14 @@ test("Apply, Profile, and Dashboard all consume the shared completion calculatio
         assert.doesNotMatch(page, /const requiredFields = \[/);
     }
 });
+
+test("Apply auto-fills Profile household values using matching select options", async () => {
+    const apply = await readFile(new URL("../user/apply.html", import.meta.url), "utf8");
+    assert.match(apply, /<option value="Condominium">Condominium<\/option>/);
+    assert.match(apply, /<option value="Owned">Owned<\/option>/);
+    assert.match(apply, /<option value="Rented">Rented<\/option>/);
+    assert.match(apply, /data\.homeType === "Condo" \? "Condominium"/);
+    assert.match(apply, /data\.ownership === "Own" \? "Owned"/);
+    assert.doesNotMatch(apply, /renderUnavailableDates\(\)/);
+    assert.doesNotMatch(apply, /updateVisitOptionStyles\(\)/);
+});
