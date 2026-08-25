@@ -222,7 +222,8 @@
     <script type="module">
 
         import {
-            createUserWithEmailAndPassword
+            createUserWithEmailAndPassword,
+            sendEmailVerification
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js";
         import {
             doc,
@@ -238,6 +239,21 @@
             functions,
             "sendVerificationEmail"
         );
+        const isLocalTestingHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+
+        async function sendSignupVerification(user) {
+            try {
+                await sendVerificationEmail({});
+                return "brevo";
+            } catch (callableError) {
+                if (!isLocalTestingHost) throw callableError;
+                console.warn("Brevo verification callable unavailable during local testing; using Firebase email verification.", callableError);
+                await sendEmailVerification(user, {
+                    url: new URL("../login.html", window.location.href).toString()
+                });
+                return "firebase";
+            }
+        }
         const signupForm = document.getElementById("signupForm");
         const loadingOverlay = document.getElementById("loadingOverlay");
         const messageModal = document.getElementById("messageModal");
@@ -433,7 +449,7 @@
             }
 
             try {
-                await sendVerificationEmail({});
+                await sendSignupVerification(user);
             } catch (error) {
                 console.error("Verification email request failed.", error);
                 hideLoading();

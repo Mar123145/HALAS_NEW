@@ -117,7 +117,7 @@ function validNotification(overrides = {}) {
   };
 }
 
-function withdrawalFields(reason = "") {
+function withdrawalFields(reason = "Personal circumstances") {
   return {
     status: "withdrawn",
     withdrawnAt: serverTimestamp(),
@@ -395,7 +395,7 @@ async function rescheduleVisitTransaction(db, {
   });
 }
 
-async function withdrawApplicationTransaction(db, userId = USER_ID, reason = "") {
+async function withdrawApplicationTransaction(db, userId = USER_ID, reason = "Personal circumstances") {
   const appId = applicationId(userId);
   const apptId = appointmentId(userId);
   const applicationRef = doc(db, "applications", appId);
@@ -2012,6 +2012,13 @@ describe("application rejection audit", () => {
 });
 
 describe("adopter application withdrawal", () => {
+  test("requires a meaningful withdrawal reason", async () => {
+    await createValidApplication();
+    const ref = doc(userDb(), "applications", applicationId());
+    await assertFails(updateDoc(ref, withdrawalFields("")));
+    await assertFails(updateDoc(ref, withdrawalFields("   ")));
+  });
+
   test("allows an adopter to withdraw their pending application with a trusted timestamp", async () => {
     await createValidApplication();
     const adopter = userDb();

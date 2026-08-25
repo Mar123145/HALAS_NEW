@@ -8,21 +8,8 @@
     <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body class="bg-slate-50 min-h-screen text-gray-900">
-    <nav class="sticky top-0 z-50 border-b border-gray-200 bg-white/95 backdrop-blur">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-            <a href="dashboard.html" class="font-bold text-2xl text-blue-600">
-                <span>HALAS</span>
-            </a>
-
-            <div class="hidden md:flex items-center gap-1">
-                <a href="dashboard.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Dashboard</a>
-                <a href="add-pet.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Add Animal</a>
-                <a href="schedule-visit.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Home Visits</a>
-                <a href="messages.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Messages</a>
-                <button id="logoutBtn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl"><i data-lucide="log-out" class="w-4 h-4"></i>Log Out</button>
-            </div>
-        </div>
-    </nav>
+    <header id="authenticatedHeader" class="min-h-16" aria-label="Authenticated navigation"></header>
+    <script type="module" src="../authenticated-header.mjs"></script>
 
     <div id="loadingOverlay" class="fixed inset-0 bg-white z-[120] flex items-center justify-center px-4">
         <div class="text-center">
@@ -90,7 +77,7 @@
             </section>
 
             <aside class="space-y-6">
-                <section class="bg-white border border-gray-200 rounded-xl shadow-sm p-6 lg:sticky lg:top-24">
+                <section id="decisionPanel" class="bg-white border border-gray-200 rounded-xl shadow-sm p-6">
                     <h2 class="text-2xl font-bold text-gray-900 mb-4">Decision</h2>
                     <div id="statusBadge" class="mb-5"></div>
                     <div id="adminWorkflowGuidance" class="mb-4"></div>
@@ -106,8 +93,15 @@
                         <div id="handoverRequestDetails" class="hidden rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"></div>
                         <div id="handoverProposalControls" class="space-y-3">
                             <div>
-                                <label for="handoverDateInput" class="block text-sm font-semibold text-gray-700 mb-1">Handover Date and Time *</label>
-                                <input id="handoverDateInput" type="datetime-local" class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <p class="mb-1 block text-sm font-semibold text-gray-700">Handover Date and Time *</p>
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                <label for="handoverDateInput" class="block text-sm font-semibold text-gray-700">Handover Date *
+                                    <input id="handoverDateInput" type="date" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </label>
+                                <label for="handoverTimeInput" class="block text-sm font-semibold text-gray-700">Handover Time *
+                                    <select id="handoverTimeInput" data-fixed-time data-time-start="08:00" data-time-end="18:00" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                                </label>
+                                </div>
                             </div>
                             <div>
                                 <label for="handoverLocationInput" class="block text-sm font-semibold text-gray-700 mb-1">Location *</label>
@@ -232,17 +226,18 @@
             scheduleHandoverAtomically
         } from "./firestore-workflows.mjs";
         import { createWorkflowNotification } from "../user/workflow-notifications.mjs";
+        import { initializeFixedTimeSelects } from "../fixed-time-selects.mjs";
 
 
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
         const db = getFirestore(app);
+        initializeFixedTimeSelects();
 
         const params = new URLSearchParams(window.location.search);
         const applicationId = params.get("id") || params.get("applicationId");
 
         const loadingOverlay = document.getElementById("loadingOverlay");
-        const logoutBtn = document.getElementById("logoutBtn");
         const errorState = document.getElementById("errorState");
         const detailsContent = document.getElementById("detailsContent");
         const pageTitle = document.getElementById("pageTitle");
@@ -265,6 +260,7 @@
         const handoverRequestDetails = document.getElementById("handoverRequestDetails");
         const handoverProposalControls = document.getElementById("handoverProposalControls");
         const handoverDateInput = document.getElementById("handoverDateInput");
+        const handoverTimeInput = document.getElementById("handoverTimeInput");
         const handoverLocationInput = document.getElementById("handoverLocationInput");
         const handoverInstructionsInput = document.getElementById("handoverInstructionsInput");
         const saveHandoverBtn = document.getElementById("saveHandoverBtn");
@@ -552,10 +548,11 @@
 
         function showMessage(text, { title = "Unable to Complete", tone = "red" } = {}) {
             const isWarning = tone === "amber";
+            const isSuccess = tone === "green";
             messageTitle.textContent = title;
             messageText.textContent = text;
-            messageIcon.className = `w-14 h-14 rounded-full ${isWarning ? "bg-amber-50" : "bg-red-50"} flex items-center justify-center mx-auto mb-4`;
-            messageIcon.innerHTML = `<i data-lucide="${isWarning ? "triangle-alert" : "circle-alert"}" class="w-7 h-7 ${isWarning ? "text-amber-600" : "text-red-600"}"></i>`;
+            messageIcon.className = `w-14 h-14 rounded-full ${isSuccess ? "bg-green-50" : isWarning ? "bg-amber-50" : "bg-red-50"} flex items-center justify-center mx-auto mb-4`;
+            messageIcon.innerHTML = `<i data-lucide="${isSuccess ? "check-circle" : isWarning ? "triangle-alert" : "circle-alert"}" class="w-7 h-7 ${isSuccess ? "text-green-600" : isWarning ? "text-amber-600" : "text-red-600"}"></i>`;
             messageModal.classList.remove("hidden");
             lucide.createIcons();
         }
@@ -690,7 +687,7 @@
                     if (!confirmed) return;
                     setWorkflowBusy(true);
                     await requestHomeVisitAvailabilityAtomically(db, applicationId, currentAdmin.uid);
-                    await runOptionalSideEffect("Home Visit availability notification", () => createWorkflowNotification(db, `home-visit-availability-requested:${applicationId}`, {
+                    const notified = await runOptionalSideEffect("Home Visit availability notification", () => createWorkflowNotification(db, `home-visit-availability-requested:${applicationId}`, {
                         userId: currentApplication.userId || currentApplication.applicantId,
                         title: "Home Visit Availability Needed",
                         message: `Your initial review for ${getPetName(currentApplication)} may proceed. Confirm your home address and submit two or three current Home Visit availability options from My Applications.`,
@@ -700,6 +697,12 @@
                         petId: currentApplication.petId || ""
                     }));
                     await loadApplication();
+                    showMessage(
+                        notified
+                            ? "The adopter can now submit their Home Visit availability."
+                            : "The request was saved, but its notification could not be sent.",
+                        { title: notified ? "Availability Requested" : "Notification Not Sent", tone: notified ? "green" : "amber" }
+                    );
                     return;
                 }
 
@@ -748,7 +751,15 @@
                     () => notifyApplicant(currentApplication, status, rejectionReason)
                 );
                 await loadApplication();
-                if (!notified) showMessage("The workflow was saved, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
+                showMessage(
+                    notified
+                        ? `${applicantName}'s application for ${petName} is now ${status}.`
+                        : "The workflow was saved, but its notification could not be sent.",
+                    {
+                        title: notified ? (status === "approved" ? "Application Approved" : status === "rejected" ? "Application Rejected" : "Application Updated") : "Notification Not Sent",
+                        tone: notified ? "green" : "amber"
+                    }
+                );
             } catch (error) {
                 console.error("Application status update error:", error);
                 showMessage(isWorkflowConflict(error)
@@ -794,7 +805,7 @@
             } else if (normalizeStatus(appRecord.status) === "rejected") {
                 applicantNodes.push(
                     createDetailItem(document, "Rejected At", appRecord.rejectedAt ? formatLifecycleDate(appRecord.rejectedAt) : "Not recorded"),
-                    createDetailItem(document, "Rejected By", appRecord.rejectedBy, "Not recorded"),
+                    createDetailItem(document, "Rejected By", appRecord.rejectedBy ? "Shelter staff" : "Not recorded"),
                     createDetailItem(document, "Rejection Reason", appRecord.rejectionReason, "Not recorded")
                 );
             }
@@ -816,7 +827,7 @@
             );
 
             const options = Array.isArray(appRecord.homeVisitAvailabilityOptions)
-                ? appRecord.homeVisitAvailabilityOptions.map((option) => `${option.date}: ${option.availableFrom}–${option.availableUntil}`).join("\n")
+                ? appRecord.homeVisitAvailabilityOptions.map((option) => `${formatCalendarDate(option.date)}: ${formatClockTime(option.availableFrom)}–${formatClockTime(option.availableUntil)}`).join("\n")
                 : "Not submitted";
             homeVisitDetails.replaceChildren(
                 createDetailItem(document, "Availability Request", appRecord.homeVisitAvailabilityStatus || "Not requested"),
@@ -854,18 +865,47 @@
 
         function formatLifecycleDate(value) {
             const date = timestampDate(value);
-            return date ? date.toLocaleString() : "Not set";
+            return date ? date.toLocaleString("en-US", {
+                month: "long",
+                day: "numeric",
+                year: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+                hour12: true
+            }) : "Not set";
         }
 
         function progressTimestamp(value) {
             const date = timestampDate(value);
-            return date ? date.toLocaleString([], {
-                month: "short",
+            return date ? date.toLocaleString("en-US", {
+                month: "long",
                 day: "numeric",
                 year: "numeric",
                 hour: "numeric",
-                minute: "2-digit"
+                minute: "2-digit",
+                hour12: true
             }) : "";
+        }
+
+        function formatCalendarDate(value) {
+            if (!value) return "Date not set";
+            const date = new Date(`${value}T00:00:00`);
+            return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString("en-US", {
+                month: "long",
+                day: "numeric",
+                year: "numeric"
+            });
+        }
+
+        function formatClockTime(value) {
+            if (!value) return "Time not set";
+            const [hours, minutes] = String(value).split(":").map(Number);
+            if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return String(value);
+            return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString("en-US", {
+                hour: "numeric",
+                minute: "2-digit",
+                hour12: true
+            });
         }
 
         function renderApplicationProgress() {
@@ -987,11 +1027,20 @@
             applicationProgressTimeline.replaceChildren(...items);
         }
 
-        function inputDateTime(value) {
+        function inputDate(value) {
             const date = timestampDate(value);
             if (!date) return "";
-            const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-            return local.toISOString().slice(0, 16);
+            return [
+                date.getFullYear(),
+                String(date.getMonth() + 1).padStart(2, "0"),
+                String(date.getDate()).padStart(2, "0")
+            ].join("-");
+        }
+
+        function inputTime(value) {
+            const date = timestampDate(value);
+            if (!date) return "";
+            return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
         }
 
         function canCompleteHandoverNow() {
@@ -1032,9 +1081,9 @@
                 ? "Read-only record of the approved application and confirmed physical handover."
                 : "Approval reserves the pet. Completion confirms the physical handover.";
             const details = [
-                createDetailItem(document, "Adopter", `${getApplicantName(currentApplication)} (${currentAdoption.adopterId})`),
-                createDetailItem(document, "Pet", `${getPetName(currentApplication)} (${currentAdoption.petId})`),
-                createDetailItem(document, "Source Application", currentAdoption.applicationId),
+                createDetailItem(document, "Adopter", getApplicantName(currentApplication)),
+                createDetailItem(document, "Pet", getPetName(currentApplication)),
+                createDetailItem(document, "Source Application", "Current application record"),
                 createDetailItem(document, "Application Status", currentApplication.status),
                 createDetailItem(document, "Pet Status", currentPet?.status),
                 createDetailItem(document, "Adoption Status", lifecycleStatusLabel(currentAdoption.status)),
@@ -1045,7 +1094,7 @@
                 createDetailItem(document, "Location", currentAdoption.handoverLocation || "Not set"),
                 createDetailItem(document, "Instructions", currentAdoption.handoverInstructions || "None"),
                 createDetailItem(document, "Completion Date", formatLifecycleDate(currentAdoption.completedAt)),
-                createDetailItem(document, "Completed By", currentAdoption.completedBy || "Not set")
+                createDetailItem(document, "Completed By", currentAdoption.completedBy ? "Shelter staff" : "Not recorded")
             ];
             if (currentAdoption.status === "cancelled") {
                 details.push(
@@ -1059,7 +1108,9 @@
             handoverControls.classList.toggle("hidden", !isPending);
             if (isPending) {
                 const handoverStatus = normalizeStatus(currentAdoption.handoverStatus || "not_scheduled");
-                handoverDateInput.value = inputDateTime(currentAdoption.handoverScheduledAt || currentAdoption.handoverDate);
+                const handoverSchedule = currentAdoption.handoverScheduledAt || currentAdoption.handoverDate;
+                handoverDateInput.value = inputDate(handoverSchedule);
+                handoverTimeInput.value = inputTime(handoverSchedule);
                 handoverLocationInput.value = currentAdoption.handoverLocation || "";
                 handoverInstructionsInput.value = currentAdoption.handoverInstructions || "";
                 saveHandoverBtn.textContent = handoverStatus === "reschedule_requested" ? "Propose Another Handover" : "Propose Handover";
@@ -1089,7 +1140,7 @@
                     const optionMarkup = replacementOptions.map((option, index) => `
                         <div class="mt-2 rounded-lg border border-amber-200 bg-white p-3">
                             <p class="font-semibold">Option ${index + 1}</p>
-                            <p>${escapeHtml(option.date)} &bull; ${escapeHtml(option.preferredTime)}</p>
+                            <p>${escapeHtml(formatCalendarDate(option.date))} &bull; ${escapeHtml(formatClockTime(option.preferredTime))}</p>
                         </div>
                     `).join("");
                     handoverRequestDetails.innerHTML = `
@@ -1150,10 +1201,11 @@
 
         saveHandoverBtn.addEventListener("click", () => {
             if (workflowBusy || !currentAdoption || currentAdoption.status !== "pending_handover") return;
-            const handoverDate = new Date(handoverDateInput.value);
+            const handoverDate = new Date(`${handoverDateInput.value}T${handoverTimeInput.value}`);
             const handoverLocation = handoverLocationInput.value.trim();
             const handoverInstructions = handoverInstructionsInput.value.trim();
-            if (!handoverDateInput.value || Number.isNaN(handoverDate.getTime()) || handoverDate.getTime() <= Date.now()) {
+            if (!handoverDateInput.value || !handoverTimeInput.value
+                || Number.isNaN(handoverDate.getTime()) || handoverDate.getTime() <= Date.now()) {
                 showMessage("Choose a valid future handover date and time.", { title: "Invalid Handover Schedule", tone: "amber" });
                 return;
             }
@@ -1167,7 +1219,7 @@
             handoverProposalSummary.textContent = `You are about to propose this handover schedule to ${adopterName} for ${petName}.`;
             handoverProposalAdopter.textContent = adopterName;
             handoverProposalPet.textContent = petName;
-            handoverProposalDateTime.textContent = `${handoverDate.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })} — ${handoverDate.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+            handoverProposalDateTime.textContent = formatLifecycleDate(handoverDate);
             handoverProposalLocation.textContent = handoverLocation;
             handoverProposalInstructions.textContent = handoverInstructions;
             handoverProposalInstructionsGroup.classList.toggle("hidden", !handoverInstructions);
@@ -1190,7 +1242,7 @@
                 const notified = await runOptionalSideEffect("Handover notification", () => createWorkflowNotification(db, `handover-proposed:${applicationId}:${handoverDate.getTime()}`, {
                     userId: adoption.adopterId,
                     title: "Handover Schedule Proposed",
-                    message: `HALAS proposed ${handoverDate.toLocaleString()} at ${handoverLocation} for ${getPetName(currentApplication)}. Please confirm or request another schedule.`,
+                    message: `HALAS proposed ${formatLifecycleDate(handoverDate)} at ${handoverLocation} for ${getPetName(currentApplication)}. Please confirm or request another schedule.`,
                     type: "adoption",
                     status: "unread",
                     applicationId,
@@ -1199,7 +1251,10 @@
                 pendingHandoverProposal = null;
                 handoverProposalModal.classList.add("hidden");
                 await loadApplication();
-                if (!notified) showMessage("The handover was proposed, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
+                showMessage(
+                    notified ? "The handover schedule was proposed to the adopter." : "The handover was proposed, but its notification could not be sent.",
+                    { title: notified ? "Handover Proposed" : "Notification Not Sent", tone: notified ? "green" : "amber" }
+                );
             } catch (error) {
                 console.error("Handover scheduling error:", error);
                 showMessage(isWorkflowConflict(error) ? error.message : "Unable to save the handover date.");
@@ -1236,7 +1291,10 @@
                     petId: adoption.petId
                 }));
                 await loadApplication();
-                if (!notified) showMessage("The adoption was completed, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
+                showMessage(
+                    notified ? `The adoption of ${getPetName(currentApplication)} was completed.` : "The adoption was completed, but its notification could not be sent.",
+                    { title: notified ? "Adoption Completed" : "Notification Not Sent", tone: notified ? "green" : "amber" }
+                );
             } catch (error) {
                 console.error("Adoption completion error:", error);
                 showMessage(isWorkflowConflict(error) ? error.message : "Unable to complete the adoption.");
@@ -1269,7 +1327,10 @@
                     petId: adoption.petId
                 }));
                 await loadApplication();
-                if (!notified) showMessage("The adoption was cancelled, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
+                showMessage(
+                    notified ? `The adoption of ${getPetName(currentApplication)} was cancelled.` : "The adoption was cancelled, but its notification could not be sent.",
+                    { title: notified ? "Adoption Cancelled" : "Notification Not Sent", tone: notified ? "green" : "amber" }
+                );
             } catch (error) {
                 console.error("Adoption cancellation error:", error);
                 showMessage(isWorkflowConflict(error) ? error.message : "Unable to cancel the adoption.");
@@ -1277,11 +1338,6 @@
             } finally {
                 setWorkflowBusy(false);
             }
-        });
-
-        logoutBtn.addEventListener("click", async () => {
-            await signOut(auth);
-            window.location.replace("../admin-login.html");
         });
 
         confirmCancelBtn.addEventListener("click", () => closeConfirm(false));
@@ -1356,7 +1412,6 @@
         lucide.createIcons();
     </script>
     <script type="module" src="../protected-page.mjs"></script>
-    <script src="../mobile-nav.js"></script>
 </body>
 </html>
 

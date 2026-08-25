@@ -178,9 +178,10 @@ test("adoption and visit terminal actions use state-validating transaction helpe
     assert.match(dashboard, /await resolveVisitRequestAtomically\(/);
 });
 
-test("approved-adoption cancellation requires and preserves a user-safe reason", async () => {
-    const [details, history, workflows, rules] = await Promise.all([
+test("approved-adoption cancellation requires and presents a user-safe reason", async () => {
+    const [details, applications, history, workflows, rules] = await Promise.all([
         source("admin/application-details.html"),
+        source("user/application.html"),
         source("user/adoption-history.html"),
         source("admin/firestore-workflows.mjs"),
         source("firestore.rules")
@@ -189,7 +190,12 @@ test("approved-adoption cancellation requires and preserves a user-safe reason",
     assert.match(details, /confirmReasonInput\.value\.trim\(\)/);
     assert.match(details, /await cancelAdoptionAtomically\(db, applicationId, currentAdmin\.uid, cancellationReason\)/);
     assert.match(details, /Cancellation Reason/);
+    assert.match(applications, /app\.adoption\?\.cancellationReason \|\| app\.cancellationReason \|\| app\.closedReason/);
+    assert.match(applications, /Cancelled by HALAS staff before handover/);
+    assert.match(applications, /finalStatus \? "Final Status"/);
+    assert.match(applications, /terminalWorkflow \? "terminal" : "current"/);
     assert.match(history, /adoption\.cancellationReason/);
+    assert.match(history, /Cancelled by HALAS staff before handover/);
     assert.match(workflows, /normalizedDecisionReason\(cancellationReason, "cancellation-reason"\)/);
     assert.match(workflows, /status:\s*"cancelled",[\s\S]{0,180}cancelledAt:\s*serverTimestamp\(\),[\s\S]{0,180}cancelledBy:\s*adminId,[\s\S]{0,180}cancellationReason:\s*reason/);
     assert.match(rules, /changedOnly\(\["status", "cancelledAt", "cancelledBy", "cancellationReason", "updatedAt"\]\)/);

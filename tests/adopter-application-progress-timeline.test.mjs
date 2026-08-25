@@ -41,6 +41,17 @@ test("timeline combines owned application, appointment, and adoption handover st
     assert.doesNotMatch(progressRenderer, /(?:addDoc|setDoc|updateDoc|runTransaction)\(/);
 });
 
+test("an unreadable legacy appointment does not hide the adopter's applications", async () => {
+    const page = await readFile(pageUrl, "utf8");
+    const loader = page.match(/async function loadApplications\(user\)[\s\S]*?(?=\n\s*logoutBtn\.addEventListener)/)?.[0] || "";
+
+    assert.ok(loader);
+    assert.match(loader, /try\s*\{[\s\S]*?getDoc\(doc\(db, "appointments", appointmentId\)\)[\s\S]*?\}\s*catch \(error\)\s*\{/);
+    assert.match(loader, /application\.activeHomeVisit = null/);
+    assert.match(loader, /application\.activeHomeVisitStatus = ""/);
+    assert.match(loader, /renderApplications\(\)/);
+});
+
 test("next-action copy covers adopter actions and wait states already supported by the UI", async () => {
     const page = await readFile(pageUrl, "utf8");
     for (const copy of [

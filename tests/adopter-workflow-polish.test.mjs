@@ -3,28 +3,40 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const dashboardUrl = new URL("../user/dashboard.html", import.meta.url);
+const headerUrl = new URL("../authenticated-header.mjs", import.meta.url);
 const messagesUrl = new URL("../user/messages.html", import.meta.url);
 
-test("adopter dashboard excludes admin-audience notifications from its feed and badge", async () => {
-    const dashboard = await readFile(dashboardUrl, "utf8");
+test("shared adopter header excludes admin-audience notifications from its feed and badge", async () => {
+    const header = await readFile(headerUrl, "utf8");
 
-    assert.match(dashboard, /notification\.audience \|\| "adopter"/);
-    assert.match(dashboard, /toLowerCase\(\) !== "admin"/);
-    assert.match(dashboard, /adopterNotifications = notifications\.filter\(isAdopterVisibleNotification\)/);
-    assert.match(dashboard, /renderNotifications\(adopterNotifications\)/);
-    assert.match(dashboard, /const unreadNotifications = adopterNotifications\.filter/);
+    assert.match(header, /notification\.audience \|\| "adopter"/);
+    assert.match(header, /isAdmin \? audience === "admin" : audience !== "admin"/);
+    assert.match(header, /\.filter\(isVisibleNotification\)/);
+    assert.match(header, /renderNotifications\(\)/);
+    assert.match(header, /const unread = visibleNotifications\.filter/);
 });
 
-test("opening the adopter notification feed marks its unread records read and refreshes the badge", async () => {
+test("opening the shared notification feed marks unread records read and refreshes the badge", async () => {
+    const header = await readFile(headerUrl, "utf8");
+
+    assert.match(header, /const batch = writeBatch\(db\)/);
+    assert.match(header, /batch\.update\(doc\(db, "notifications", item\.id\), \{/);
+    assert.match(header, /status: "read"/);
+    assert.match(header, /updatedAt: serverTimestamp\(\)/);
+    assert.match(header, /await batch\.commit\(\)/);
+    assert.match(header, /updateBadge\(\)/);
+    assert.ok(header.indexOf("updateBadge();", header.indexOf("async function markNotificationsRead"))
+        < header.indexOf("await batch.commit();", header.indexOf("async function markNotificationsRead")));
+    assert.match(header, /await markNotificationsRead\(\)/);
+    assert.match(header, /!notificationRoot\.contains\(event\.target\)/);
+    assert.match(header, /event\.key === "Escape"/);
+});
+
+test("dashboard delegates notifications to the shared header without a duplicate read or listener", async () => {
     const dashboard = await readFile(dashboardUrl, "utf8");
 
-    assert.match(dashboard, /const batch = writeBatch\(db\)/);
-    assert.match(dashboard, /batch\.update\(doc\(db, "notifications", item\.id\), \{/);
-    assert.match(dashboard, /status: "read"/);
-    assert.match(dashboard, /updatedAt: serverTimestamp\(\)/);
-    assert.match(dashboard, /await batch\.commit\(\)/);
-    assert.match(dashboard, /updateNotificationBadge\(remainingUnread\.length\)/);
-    assert.match(dashboard, /if \(isOpening\) await markAdopterNotificationsRead\(\)/);
+    assert.doesNotMatch(dashboard, /getCollectionDocs\("notifications"/);
+    assert.doesNotMatch(dashboard, /notificationBellBtn|notificationsPanel|markAdopterNotificationsRead|writeBatch/);
 });
 
 test("approved applications remain selectable as adopter message context", async () => {

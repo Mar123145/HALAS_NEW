@@ -208,7 +208,8 @@ test("legacy rejected applications have safe missing-audit fallbacks", async () 
     assert.match(dashboard, /Not recorded for this historical rejection/);
     assert.match(history, /item\.rejectionReason \|\| "Not recorded"/);
     assert.match(adminDetails, /appRecord\.rejectedAt \? formatLifecycleDate\(appRecord\.rejectedAt\) : "Not recorded"/);
-    assert.match(adminDetails, /appRecord\.rejectedBy, "Not recorded"/);
+    assert.match(adminDetails, /appRecord\.rejectedBy \? "Shelter staff" : "Not recorded"/);
+    assert.doesNotMatch(adminDetails, /createDetailItem\(document, "Rejected By", appRecord\.rejectedBy, "Not recorded"\)/);
 });
 
 test("application availability pages retain valid module scripts", async () => {

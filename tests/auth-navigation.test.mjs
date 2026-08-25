@@ -19,6 +19,7 @@ const adminPages = [
     "add-pet.html",
     "application-details.html",
     "dashboard.html",
+    "home-evaluation.html",
     "messages.html",
     "pet-details.html",
     "schedule-visit.html"

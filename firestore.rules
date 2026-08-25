@@ -454,7 +454,9 @@ service cloud.firestore {
         && data.withdrawnAt is timestamp
         && data.withdrawnAt == request.time
         && data.withdrawalReason is string
+        && data.withdrawalReason.size() > 0
         && data.withdrawalReason.size() <= 500
+        && data.withdrawalReason.matches(".*\\S.*")
         && data.updatedAt is timestamp
         && data.updatedAt == request.time
         && validWithdrawalAppointmentState(applicationId);

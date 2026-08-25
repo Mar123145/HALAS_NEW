@@ -8,25 +8,8 @@
     <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body class="bg-slate-50 min-h-screen text-gray-900">
-    <nav class="sticky top-0 z-50 border-b border-gray-200 bg-white/95 backdrop-blur">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-            <a href="dashboard.html" class="font-bold text-2xl text-blue-600">
-                <span>HALAS</span>
-            </a>
-
-            <div class="hidden md:flex items-center gap-1">
-                <a href="dashboard.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Dashboard</a>
-                <a href="browse.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Browse</a>
-                <a href="saved-pets.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Saved</a>
-                <a href="messages.html" class="px-3 py-2 rounded-lg bg-blue-50 text-blue-700 font-semibold">Messages</a>
-                <a href="profile.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Profile</a>
-                <button id="logoutBtn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl">
-                    <i data-lucide="log-out" class="w-4 h-4"></i>
-                    Log Out
-                </button>
-            </div>
-        </div>
-    </nav>
+    <header id="authenticatedHeader" class="min-h-16" aria-label="Authenticated navigation"></header>
+    <script type="module" src="../authenticated-header.mjs"></script>
 
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div class="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-8">
@@ -104,8 +87,8 @@
 
     <div id="messageModal" class="hidden fixed inset-0 bg-black/40 z-[120] flex items-center justify-center px-4">
         <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 text-center">
-            <div class="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-4">
-                <i data-lucide="alert-circle" class="w-7 h-7 text-red-600"></i>
+            <div id="modalIconWrap" class="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-4">
+                <i id="modalIcon" data-lucide="alert-circle" class="w-7 h-7 text-red-600"></i>
             </div>
             <h2 id="modalTitle" class="text-2xl font-bold text-gray-900 mb-2">Unable to Send Message</h2>
             <p id="modalText" class="text-gray-600 mb-6">Please try again.</p>
@@ -129,13 +112,13 @@
             where
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { firebaseConfig } from "../firebase-config.js";
+        import { createWorkflowNotification } from "./workflow-notifications.mjs";
 
 
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
         const db = getFirestore(app);
 
-        const logoutBtn = document.getElementById("logoutBtn");
         const messageForm = document.getElementById("messageForm");
         const applicationSelectWrap = document.getElementById("applicationSelectWrap");
         const applicationSelect = document.getElementById("applicationSelect");
@@ -148,6 +131,8 @@
         const messageModal = document.getElementById("messageModal");
         const modalTitle = document.getElementById("modalTitle");
         const modalText = document.getElementById("modalText");
+        const modalIconWrap = document.getElementById("modalIconWrap");
+        const modalIcon = document.getElementById("modalIcon");
         const modalCloseBtn = document.getElementById("modalCloseBtn");
 
         let currentUser = null;
@@ -172,7 +157,7 @@
             yesterday.setDate(today.getDate() - 1);
             if (date.toDateString() === today.toDateString()) return "Today";
             if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-            return date.toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" });
+            return date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
         }
 
         function toDate(value) {
@@ -187,10 +172,10 @@
             const today = new Date();
             const yesterday = new Date();
             yesterday.setDate(today.getDate() - 1);
-            const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+            const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
             if (date.toDateString() === today.toDateString()) return `Today at ${time}`;
             if (date.toDateString() === yesterday.toDateString()) return `Yesterday at ${time}`;
-            return `${date.toLocaleDateString([], { month: "short", day: "numeric" })} at ${time}`;
+            return `${date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })} at ${time}`;
         }
 
         function dateKey(value) {
@@ -278,9 +263,14 @@
             }).sort((a, b) => timestampMillis(a.at) - timestampMillis(b.at));
         }
 
-        function showMessage(title, text) {
+        function showMessage(title, text, tone = "red") {
+            const success = tone === "green";
+            const warning = tone === "amber";
             modalTitle.textContent = title;
             modalText.textContent = text;
+            modalIconWrap.className = `w-14 h-14 rounded-full ${success ? "bg-green-50" : warning ? "bg-amber-50" : "bg-red-50"} flex items-center justify-center mx-auto mb-4`;
+            modalIcon.setAttribute("data-lucide", success ? "check-circle" : warning ? "triangle-alert" : "alert-circle");
+            modalIcon.className = `w-7 h-7 ${success ? "text-green-600" : warning ? "text-amber-600" : "text-red-600"}`;
             messageModal.classList.remove("hidden");
             lucide.createIcons();
         }
@@ -498,10 +488,32 @@
                     });
                 }
 
-                await addDoc(collection(db, "messages"), messageRecord);
+                const messageDoc = await addDoc(collection(db, "messages"), messageRecord);
+                let adminNotificationSent = true;
+                try {
+                    await createWorkflowNotification(db, `message-sent:${messageDoc.id}`, {
+                        userId: currentUser.uid,
+                        audience: "admin",
+                        title: "New Adopter Message",
+                        message: `${displayName} sent a message about ${app?.petName || subject || "general support"}.`,
+                        type: "message",
+                        applicationId: app?.id || "",
+                        petId: app?.petId || ""
+                    });
+                } catch (notificationError) {
+                    adminNotificationSent = false;
+                    console.warn("Message saved, but admin notification failed:", notificationError);
+                }
                 messageForm.reset();
                 applicationSelect.value = selectedAppId;
                 renderApplicationContext();
+                showMessage(
+                    adminNotificationSent ? "Message Sent" : "Message Sent, Notification Failed",
+                    adminNotificationSent
+                        ? "Your message was sent to the shelter."
+                        : "Your message was saved, but the shelter notification could not be created.",
+                    adminNotificationSent ? "green" : "amber"
+                );
             } catch (error) {
                 console.error("Message send error:", error);
                 showMessage("Unable to Send Message", "Please check your Firestore rules for messages and try again.");
@@ -520,11 +532,6 @@
             if (event.target === messageModal) messageModal.classList.add("hidden");
         });
 
-        logoutBtn.addEventListener("click", async () => {
-            await signOut(auth);
-            window.location.replace("../login.html");
-        });
-
         onAuthStateChanged(auth, async (user) => {
             if (!user) {
                 if (unsubscribeMessages) unsubscribeMessages();
@@ -540,7 +547,6 @@
         lucide.createIcons();
     </script>
     <script type="module" src="../protected-page.mjs"></script>
-    <script src="../mobile-nav.js"></script>
 </body>
 </html>
 

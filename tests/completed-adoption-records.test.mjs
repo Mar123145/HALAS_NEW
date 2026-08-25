@@ -44,6 +44,8 @@ test("adopter history presents a clear read-only completed adoption record", asy
     }
     assert.match(history, /adoption\.applicationId \|\| item\.id/);
     assert.match(history, /application\.html#application-/);
+    assert.doesNotMatch(history, /font-mono/);
+    assert.doesNotMatch(history, /escapeHtml\(adoption\.applicationId \|\| item\.id\)/);
     assert.match(history, /adoption\.handoverScheduledAt \|\| adoption\.handoverDate/);
     assert.match(history, /adoption\.completedAt/);
     assert.match(applications, /id="application-\$\{encodeURIComponent\(app\.id\)\}"/);
@@ -65,6 +67,9 @@ test("admin application details presents the completed adoption as a linked read
     for (const label of ["Adopter", "Pet", "Source Application", "Approved Date", "Confirmed Handover Date", "Completion Date", "Completed By"]) {
         assert.match(details, new RegExp(`createDetailItem\\(document, "${label}"`));
     }
+    assert.doesNotMatch(details, /getApplicantName\(currentApplication\)\} \(\$\{currentAdoption\.adopterId\}\)/);
+    assert.doesNotMatch(details, /getPetName\(currentApplication\)\} \(\$\{currentAdoption\.petId\}\)/);
+    assert.doesNotMatch(details, /createDetailItem\(document, "Source Application", currentAdoption\.applicationId\)/);
     assert.match(rules, /function adoptionIdentityIsImmutable\(\)/);
     assert.match(rules, /resource\.data\.status == "pending_handover"[\s\S]*request\.resource\.data\.status == "completed"/);
     assert.match(rules, /match \/adoptions\/\{adoptionId\}[\s\S]*allow delete: if false/);

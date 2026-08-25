@@ -11,11 +11,17 @@
       "firebase.json",
       "firestore.rules",
       "storage.rules",
+      "functions/**",
+      "*.log",
+      "**/*.log",
+      "README.md",
       "PROJECT_CHECKLIST.md",
       "PRODUCTION_DEPLOYMENT.md",
       "package.json",
       "package-lock.json",
       "tests/**",
+      "coverage/**",
+      "firebase-export/**",
       "**/.*",
       "**/node_modules/**"
     ]

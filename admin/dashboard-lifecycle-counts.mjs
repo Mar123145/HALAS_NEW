@@ -81,6 +81,8 @@ export function summarizeDashboardLifecycle({
         )).length,
         reservedPets: pets.filter((pet) => normalizeStatus(pet?.status) === "reserved").length,
         adoptedPets: pets.filter((pet) => normalizeStatus(pet?.status) === "adopted").length,
+        pendingPets: pets.filter((pet) => normalizeStatus(pet?.status) === "pending").length,
+        unavailablePets: pets.filter((pet) => normalizeStatus(pet?.status) === "unavailable").length,
         activeApplications,
         pendingReviews,
         scheduledVisits,

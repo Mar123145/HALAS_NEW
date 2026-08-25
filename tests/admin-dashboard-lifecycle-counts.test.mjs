@@ -12,6 +12,7 @@ test("dashboard lifecycle counts use each collection's current canonical records
             { id: "active-link", status: "available", activeAdoptionId: "adoption-1" },
             { id: "reserved", status: "reserved" },
             { id: "adopted", status: "adopted" },
+            { id: "pending", status: "pending" },
             { id: "unavailable", status: "unavailable" }
         ],
         applications: [
@@ -43,10 +44,12 @@ test("dashboard lifecycle counts use each collection's current canonical records
     });
 
     assert.deepEqual(counts, {
-        totalPets: 6,
+        totalPets: 7,
         availablePets: 1,
         reservedPets: 1,
         adoptedPets: 1,
+        pendingPets: 1,
+        unavailablePets: 1,
         activeApplications: 6,
         pendingReviews: 1,
         scheduledVisits: 1,
@@ -91,6 +94,14 @@ test("admin overview displays distinct lifecycle counts without additional data 
     assert.match(dashboard, /available: lifecycleCounts\.availablePets/);
     assert.match(dashboard, /reserved: lifecycleCounts\.reservedPets/);
     assert.match(dashboard, /adopted: lifecycleCounts\.adoptedPets/);
+    assert.match(dashboard, /pending: lifecycleCounts\.pendingPets/);
+    assert.match(dashboard, /unavailable: lifecycleCounts\.unavailablePets/);
+    assert.match(dashboard, /labels: \["Available", "Reserved", "Adopted", "Pending Listing Review", "Unavailable"\]/);
+    assert.match(dashboard, /statusCounts\.unavailable/);
+    assert.match(dashboard, />Unavailable: \$\{statusCounts\.unavailable\}<\/span>/);
+    assert.match(dashboard, /<option value="unavailable">Unavailable<\/option>/);
+    assert.match(dashboard, /<option value="pending">Pending Listing Review<\/option>/);
+    assert.doesNotMatch(dashboard, />Pending Review:/);
     assert.equal((dashboard.match(/getCollectionItems\("adoptions"\)/g) || []).length, 1);
     assert.equal((dashboard.match(/getCollectionItems\("appointments"\)/g) || []).length, 1);
 });

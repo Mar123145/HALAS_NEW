@@ -8,21 +8,8 @@
     <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body class="bg-slate-50 min-h-screen text-gray-900">
-    <nav class="sticky top-0 z-50 border-b border-gray-200 bg-white/95 backdrop-blur">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-            <a href="dashboard.html" class="font-bold text-2xl text-blue-600">
-                <span>HALAS</span>
-            </a>
-
-            <div class="hidden md:flex items-center gap-1">
-                <a href="dashboard.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Dashboard</a>
-                <a href="add-pet.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Add Animal</a>
-                <a href="schedule-visit.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Propose Home Visit</a>
-                <a href="messages.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Messages</a>
-                <button id="logoutBtn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl"><i data-lucide="log-out" class="w-4 h-4"></i>Log Out</button>
-            </div>
-        </div>
-    </nav>
+    <header id="authenticatedHeader" class="min-h-16" aria-label="Authenticated navigation"></header>
+    <script type="module" src="../authenticated-header.mjs"></script>
 
     <div id="loadingOverlay" class="fixed inset-0 bg-white z-[120] flex items-center justify-center px-4">
         <div class="text-center">
@@ -60,6 +47,8 @@
         </div>
 
         <form id="petDetailsForm" class="space-y-8 hidden">
+
+            <div id="recordModeNotice" class="hidden rounded-xl border px-4 py-3 text-sm" role="status"></div>
 
             <section class="bg-white border rounded-2xl shadow-sm p-6">
                 <div class="flex items-center gap-3 mb-6">
@@ -127,17 +116,15 @@
                         <dt class="text-xs font-semibold uppercase tracking-wide text-gray-500">Adopter Email</dt>
                         <dd id="completedAdopterEmail" class="mt-1 break-all text-sm text-gray-900"></dd>
                     </div>
-                    <div class="rounded-xl border border-gray-200 bg-gray-50 p-4">
-                        <dt class="text-xs font-semibold uppercase tracking-wide text-gray-500">Adopter ID</dt>
-                        <dd id="completedAdopterId" class="mt-1 break-all font-mono text-sm text-gray-900"></dd>
-                    </div>
                     <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 sm:col-span-2">
                         <dt class="text-xs font-semibold uppercase tracking-wide text-gray-500">Source Application</dt>
-                        <dd id="completedApplicationId" class="mt-1 break-all font-mono text-sm text-gray-900"></dd>
-                        <a id="completedApplicationLink" href="#" class="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:underline">
-                            View application
-                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                        </a>
+                        <dd class="mt-1">
+                            <a id="completedApplicationLink" href="#" class="inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:underline">
+                                View application record
+                                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                            </a>
+                            <span id="completedApplicationUnavailable" class="hidden text-sm text-gray-500">Application record unavailable</span>
+                        </dd>
                     </div>
                     <div class="rounded-xl border border-gray-200 bg-gray-50 p-4">
                         <dt class="text-xs font-semibold uppercase tracking-wide text-gray-500">Completion Date</dt>
@@ -178,7 +165,7 @@
                     </div>
 
                     <div>
-                        <label for="status" class="block text-sm font-semibold text-gray-700 mb-2">Status <span class="text-red-500">*</span></label>
+                        <label for="status" class="block text-sm font-semibold text-gray-700 mb-2">Status <span data-public-required class="text-red-500">*</span></label>
                         <select id="status" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
                             <option value="available">Available</option>
                             <option value="unavailable">Not Available</option>
@@ -238,7 +225,7 @@
                     </div>
 
                     <div>
-                        <label for="size" class="block text-sm font-semibold text-gray-700 mb-2">Height or Size <span class="text-red-500">*</span></label>
+                        <label for="size" class="block text-sm font-semibold text-gray-700 mb-2">Height or Size <span data-public-required class="text-red-500">*</span></label>
                         <select id="size" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
                             <option value="">Select size</option>
                             <option value="Small">Small</option>
@@ -402,6 +389,7 @@
         import {
             doc,
             getDoc,
+            updateDoc,
             serverTimestamp
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import {
@@ -413,11 +401,11 @@
         import { isWorkflowConflict, updatePetProfileAtomically } from "./firestore-workflows.mjs";
 
         const loadingOverlay = document.getElementById("loadingOverlay");
-        const logoutBtn = document.getElementById("logoutBtn");
         const petDetailsForm = document.getElementById("petDetailsForm");
         const saveAnimalBtn = document.getElementById("saveAnimalBtn");
         const saveTopBtn = document.getElementById("saveTopBtn");
         const saveStatusText = document.getElementById("saveStatusText");
+        const recordModeNotice = document.getElementById("recordModeNotice");
         const pageTitle = document.getElementById("pageTitle");
         const photoPreview = document.getElementById("photoPreview");
         const photoPlaceholder = document.getElementById("photoPlaceholder");
@@ -432,9 +420,8 @@
         const completedAdoptionDetails = document.getElementById("completedAdoptionDetails");
         const completedAdopterName = document.getElementById("completedAdopterName");
         const completedAdopterEmail = document.getElementById("completedAdopterEmail");
-        const completedAdopterId = document.getElementById("completedAdopterId");
-        const completedApplicationId = document.getElementById("completedApplicationId");
         const completedApplicationLink = document.getElementById("completedApplicationLink");
+        const completedApplicationUnavailable = document.getElementById("completedApplicationUnavailable");
         const completedAdoptionDate = document.getElementById("completedAdoptionDate");
 
         const params = new URLSearchParams(window.location.search);
@@ -476,12 +463,13 @@
             if (!value) return "Not recorded";
             const date = value?.toDate ? value.toDate() : new Date(value);
             if (Number.isNaN(date.getTime())) return "Not recorded";
-            return date.toLocaleString([], {
+            return date.toLocaleString("en-US", {
                 year: "numeric",
-                month: "short",
+                month: "long",
                 day: "numeric",
                 hour: "numeric",
-                minute: "2-digit"
+                minute: "2-digit",
+                hour12: true
             });
         }
 
@@ -506,10 +494,9 @@
             completedAdoptionDetails.classList.remove("hidden");
             completedAdopterName.textContent = adopterName(application);
             completedAdopterEmail.textContent = application?.applicantEmail || application?.email || "Not recorded";
-            completedAdopterId.textContent = adoption.adopterId || "Not recorded";
-            completedApplicationId.textContent = applicationId;
             completedApplicationLink.href = `application-details.html?id=${encodeURIComponent(applicationId)}`;
             completedApplicationLink.classList.toggle("hidden", !applicationExists);
+            completedApplicationUnavailable.classList.toggle("hidden", applicationExists);
             completedAdoptionDate.textContent = formatDateTime(adoption.completedAt);
             lucide.createIcons();
         }
@@ -602,6 +589,33 @@
             element.value = value ?? "";
         }
 
+        function dateInputValue(value) {
+            if (!value) return "";
+            const date = value?.toDate ? value.toDate() : new Date(value);
+            if (Number.isNaN(date.getTime())) return "";
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, "0");
+            const day = String(date.getDate()).padStart(2, "0");
+            return `${year}-${month}-${day}`;
+        }
+
+        function configureEditorMode(isPublished) {
+            const statusSelect = document.getElementById("status");
+            const sizeSelect = document.getElementById("size");
+            statusSelect.required = isPublished;
+            sizeSelect.required = isPublished;
+            document.querySelectorAll("[data-public-required]").forEach((marker) => {
+                marker.classList.toggle("hidden", !isPublished);
+            });
+
+            recordModeNotice.className = isPublished
+                ? "rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+                : "rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800";
+            recordModeNotice.textContent = isPublished
+                ? "Published animal: saving will update both the private profile and the public adoption listing."
+                : "Private animal profile: saving will keep this record private. Use Publish for Adoption from the dashboard when it is ready.";
+        }
+
         function setSaving(isSaving) {
             saveAnimalBtn.disabled = isSaving;
             saveTopBtn.disabled = isSaving;
@@ -657,7 +671,6 @@
         }
 
         function fillForm(pet) {
-            currentPet = pet;
             pageTitle.textContent = pet.name ? `${pet.name} Details` : "Animal Details";
 
             fields.forEach((field) => {
@@ -667,7 +680,11 @@
 
             setFieldValue("description", pet.description || pet.about || "");
             setFieldValue("city", pet.city || "HALAS Sanctuary");
-            setFieldValue("status", pet.status || "available");
+            setFieldValue("status", pet.status || "pending");
+            setFieldValue("dateOfBirth", dateInputValue(pet.dateOfBirth));
+            setFieldValue("lastVetVisit", dateInputValue(pet.lastVetVisit));
+            setFieldValue("nextVetAppointment", dateInputValue(pet.nextVetAppointment));
+            setFieldValue("rescueDate", dateInputValue(pet.rescueDate));
             const statusSelect = document.getElementById("status");
             const workflowManagedStatus = ["reserved", "adopted"].includes(String(pet.status || "").trim().toLowerCase());
             statusSelect.disabled = workflowManagedStatus;
@@ -686,7 +703,7 @@
 
         async function loadPetDetails() {
             if (!petId) {
-                showMessage("Animal Not Selected", "No animal ID was provided.", { tone: "amber", redirectTo: "dashboard.html" });
+                showMessage("Animal Not Selected", "No animal was selected.", { tone: "amber", redirectTo: "dashboard.html" });
                 return;
             }
 
@@ -695,36 +712,58 @@
                 getDoc(doc(db, "petProfiles", petId))
             ]);
 
-            if (!petSnap.exists()) {
+            if (!petSnap.exists() && !profileSnap.exists()) {
                 showMessage("Animal Not Found", "The animal record was not found.", { redirectTo: "dashboard.html" });
                 return;
             }
 
-            const pet = {
-                id: petSnap.id,
-                ...petSnap.data()
-            };
-            currentProfile = profileSnap.exists() ? profileSnap.data() : null;
+            currentPet = petSnap.exists()
+                ? { id: petSnap.id, ...petSnap.data() }
+                : null;
+            currentProfile = profileSnap.exists()
+                ? { id: profileSnap.id, ...profileSnap.data() }
+                : null;
+            const pet = currentPet || {};
+            const profile = currentProfile || {};
+            const profilePhotoUrl = Array.isArray(profile.publicPhotoUrls)
+                ? profile.publicPhotoUrls.find(Boolean) || ""
+                : "";
+            const embeddedProfilePhoto = profile.photoBase64
+                ? `data:image/jpeg;base64,${profile.photoBase64}`
+                : "";
+            configureEditorMode(Boolean(currentPet));
             fillForm({
+                ...profile,
                 ...pet,
-                gender: currentProfile?.sex ?? pet.gender ?? pet.sex,
-                dateOfBirth: currentProfile?.dateOfBirth ?? pet.dateOfBirth,
-                weightKg: currentProfile?.weight ?? pet.weightKg,
-                colorMarkings: currentProfile?.color ?? pet.colorMarkings,
-                bodyConditionScore: currentProfile?.bodyCondition ?? pet.bodyConditionScore,
-                healthStatus: currentProfile?.healthStatus ?? pet.healthStatus,
-                vaccinationStatus: currentProfile?.vaccinationStatus ?? pet.vaccinationStatus,
-                medicalConditions: currentProfile?.medicalNotes ?? pet.medicalConditions,
-                allergies: currentProfile?.allergies ?? pet.allergies,
-                currentMedications: currentProfile?.medications ?? pet.currentMedications,
-                lastVetVisit: currentProfile?.lastVetVisit ?? pet.lastVetVisit,
-                nextVetAppointment: currentProfile?.nextVetAppointment ?? pet.nextVetAppointment,
-                rescueDate: currentProfile?.rescueDate ?? pet.rescueDate,
-                previousOwnerInfo: currentProfile?.previousOwnerInformation ?? pet.previousOwnerInfo,
-                behaviorNotes: currentProfile?.behaviorNotes ?? pet.behaviorNotes,
-                traumaCareNotes: currentProfile?.traumaCareNotes ?? pet.traumaCareNotes
+                type: profile.species ?? pet.type ?? pet.species,
+                status: pet.status || "pending",
+                gender: profile.sex ?? pet.gender ?? pet.sex,
+                dateOfBirth: profile.dateOfBirth ?? pet.dateOfBirth,
+                weightKg: profile.weight ?? pet.weightKg ?? pet.weight,
+                size: pet.size ?? profile.publicSize,
+                city: pet.city ?? profile.publicLocation,
+                description: pet.description ?? profile.publicDescription,
+                colorMarkings: profile.color ?? pet.colorMarkings,
+                bodyConditionScore: profile.bodyCondition ?? pet.bodyConditionScore,
+                healthStatus: profile.healthStatus ?? pet.healthStatus,
+                vaccinationStatus: profile.vaccinationStatus ?? pet.vaccinationStatus,
+                medicalConditions: profile.medicalNotes ?? pet.medicalConditions,
+                allergies: profile.allergies ?? pet.allergies,
+                currentMedications: profile.medications ?? pet.currentMedications,
+                lastVetVisit: profile.lastVetVisit ?? pet.lastVetVisit,
+                nextVetAppointment: profile.nextVetAppointment ?? pet.nextVetAppointment,
+                rescueDate: profile.rescueDate ?? pet.rescueDate,
+                previousOwnerInfo: profile.previousOwnerInformation ?? pet.previousOwnerInfo,
+                behaviorNotes: profile.behaviorNotes ?? pet.behaviorNotes,
+                traumaCareNotes: profile.traumaCareNotes ?? pet.traumaCareNotes,
+                imageUrl: pet.imageUrl || profilePhotoUrl || embeddedProfilePhoto,
+                imageUrls: pet.imageUrls || profile.publicPhotoUrls || []
             });
-            await loadCompletedAdoptionRecord(pet);
+            if (currentPet) {
+                await loadCompletedAdoptionRecord(currentPet);
+            } else {
+                completedAdoptionSection.classList.add("hidden");
+            }
         }
 
         async function savePetDetails() {
@@ -736,8 +775,12 @@
             const status = valueOf("status");
             const size = valueOf("size");
 
-            if (!name || !breed || !type || !status || !size) {
-                showMessage("Required Fields Missing", "Please complete the required fields: name, breed, type, status, and size.", { tone: "amber" });
+            const published = Boolean(currentPet);
+            if (!name || !breed || !type || (published && (!status || !size))) {
+                const requiredFields = published
+                    ? "name, breed, type, status, and size"
+                    : "name, breed, and type";
+                showMessage("Required Fields Missing", `Please complete the required fields: ${requiredFields}.`, { tone: "amber" });
                 return;
             }
 
@@ -745,8 +788,14 @@
                 setSaving(true);
                 saveStatusText.textContent = "Saving changes...";
 
-                const uploadedImageUrl = await uploadReplacementPhoto(animalPhoto.files[0]);
-                const imageUrls = [uploadedImageUrl, ...urlListValue("additionalImageUrls")].filter(Boolean);
+                const replacementPhoto = animalPhoto.files[0] || null;
+                const uploadedImageUrl = await uploadReplacementPhoto(replacementPhoto);
+                const existingProfileImages = Array.isArray(currentProfile?.publicPhotoUrls)
+                    ? currentProfile.publicPhotoUrls.filter(Boolean)
+                    : [];
+                const imageUrls = replacementPhoto || published
+                    ? [uploadedImageUrl, ...urlListValue("additionalImageUrls")].filter(Boolean)
+                    : [...existingProfileImages, ...urlListValue("additionalImageUrls")].filter(Boolean);
 
                 const privateProfile = {
                     profileId: petId,
@@ -772,11 +821,17 @@
                     traumaCareNotes: nullableValue("traumaCareNotes"),
                     ownerUserId: currentProfile?.ownerUserId || currentAdmin.uid,
                     createdBy: currentProfile?.createdBy || currentAdmin.uid,
-                    visibilityStatus: "published",
+                    visibilityStatus: published ? "published" : "private",
                     publicDescription: nullableValue("description"),
+                    publicSize: nullableValue("size"),
+                    publicLocation: nullableValue("city"),
                     publicPhotoUrls: imageUrls,
                     createdAt: currentProfile?.createdAt || serverTimestamp(),
-                    updatedAt: serverTimestamp()
+                    updatedAt: serverTimestamp(),
+                    ...(replacementPhoto ? {
+                        photoBase64: null,
+                        photoName: replacementPhoto.name
+                    } : {})
                 };
 
                 const publicListing = {
@@ -824,15 +879,26 @@
                     updatedAt: serverTimestamp()
                 };
 
-                await updatePetProfileAtomically(db, petId, privateProfile, publicListing, currentAdmin.uid);
+                if (published) {
+                    await updatePetProfileAtomically(db, petId, privateProfile, publicListing, currentAdmin.uid);
+                } else {
+                    await updateDoc(doc(db, "petProfiles", petId), privateProfile);
+                }
 
                 currentImageUrl = uploadedImageUrl;
                 animalPhoto.value = "";
                 showPhoto(uploadedImageUrl);
+                currentProfile = { ...currentProfile, ...privateProfile };
 
                 setSaving(false);
                 saveStatusText.textContent = "Changes saved successfully.";
-                showMessage("Changes Saved", "Animal details and its public listing were updated successfully.", { tone: "green" });
+                showMessage(
+                    "Changes Saved",
+                    published
+                        ? "Animal details and its public listing were updated successfully."
+                        : "The private animal profile was updated successfully and remains unpublished.",
+                    { tone: "green" }
+                );
             } catch (error) {
                 console.error("Save animal details error:", error);
                 setSaving(false);
@@ -870,11 +936,6 @@
 
         saveTopBtn.addEventListener("click", async () => {
             await savePetDetails();
-        });
-
-        logoutBtn.addEventListener("click", async () => {
-            await signOut(auth);
-            window.location.replace("../admin-login.html");
         });
 
         messageCloseBtn.addEventListener("click", closeMessage);
@@ -918,7 +979,6 @@
         lucide.createIcons();
     </script>
     <script type="module" src="../protected-page.mjs"></script>
-    <script src="../mobile-nav.js"></script>
 </body>
 </html>
 

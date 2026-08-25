@@ -110,6 +110,18 @@ test("private-profile publishing uses an integrated optional-description modal",
     assert.doesNotMatch(dashboard, /window\.prompt\s*\(/);
 });
 
+test("app-created private profiles can be edited without a public pet listing", async () => {
+    const petDetails = await readFile(new URL("../admin/pet-details.html", import.meta.url), "utf8");
+
+    assert.match(petDetails, /if \(!petSnap\.exists\(\) && !profileSnap\.exists\(\)\)/);
+    assert.doesNotMatch(petDetails, /if \(!petSnap\.exists\(\)\) \{/);
+    assert.match(petDetails, /currentPet = petSnap\.exists\(\)/);
+    assert.match(petDetails, /configureEditorMode\(Boolean\(currentPet\)\)/);
+    assert.match(petDetails, /visibilityStatus: published \? "published" : "private"/);
+    assert.match(petDetails, /if \(published\) \{[\s\S]*updatePetProfileAtomically[\s\S]*\} else \{[\s\S]*updateDoc\(doc\(db, "petProfiles", petId\), privateProfile\)/);
+    assert.match(petDetails, /remains unpublished/);
+});
+
 test("application workflows do not use browser-native localhost dialogs", async () => {
     for (const path of [
         "../admin/add-pet.html",

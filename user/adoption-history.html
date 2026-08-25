@@ -8,25 +8,8 @@
     <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body class="bg-slate-50 min-h-screen text-gray-900">
-    <nav class="sticky top-0 z-50 border-b border-gray-200 bg-white/95 backdrop-blur">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-            <a href="dashboard.html" class="font-bold text-2xl text-blue-600">
-                <span>HALAS</span>
-            </a>
-
-            <div class="hidden md:flex items-center gap-1">
-                <a href="dashboard.html" class="px-3 py-2 rounded-lg bg-blue-50 text-blue-700 font-semibold">Dashboard</a>
-                <a href="browse.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Browse</a>
-                <a href="saved-pets.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Saved</a>
-                <a href="messages.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Messages</a>
-                <a href="profile.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Profile</a>
-                <button id="logoutBtn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl">
-                    <i data-lucide="log-out" class="w-4 h-4"></i>
-                    Log Out
-                </button>
-            </div>
-        </div>
-    </nav>
+    <header id="authenticatedHeader" class="min-h-16" aria-label="Authenticated navigation"></header>
+    <script type="module" src="../authenticated-header.mjs"></script>
 
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <section class="bg-white border border-gray-200 rounded-xl shadow-sm p-6 sm:p-8 mb-6">
@@ -49,7 +32,6 @@
         import { app, db } from "../firebase-app.js";
 
         const auth = getAuth(app);
-        const logoutBtn = document.getElementById("logoutBtn");
         const historyList = document.getElementById("historyList");
 
         function timestampMillis(value) {
@@ -61,17 +43,22 @@
 
         function formatDate(value) {
             const millis = timestampMillis(value);
-            return millis ? new Date(millis).toLocaleDateString() : "Not set";
+            return millis ? new Date(millis).toLocaleDateString("en-US", {
+                month: "long",
+                day: "numeric",
+                year: "numeric"
+            }) : "Not set";
         }
 
         function formatDateTime(value) {
             const millis = timestampMillis(value);
-            return millis ? new Date(millis).toLocaleString([], {
+            return millis ? new Date(millis).toLocaleString("en-US", {
                 year: "numeric",
-                month: "short",
+                month: "long",
                 day: "numeric",
                 hour: "numeric",
-                minute: "2-digit"
+                minute: "2-digit",
+                hour12: true
             }) : "Not set";
         }
 
@@ -179,7 +166,7 @@
                                     <dl class="mt-4 grid gap-3 sm:grid-cols-2">
                                         <div class="rounded-lg border border-indigo-100 bg-white p-3"><dt class="text-xs font-semibold uppercase text-gray-500">Adopter</dt><dd class="mt-1 font-semibold text-gray-900">${escapeHtml(adopterName)}</dd></div>
                                         <div class="rounded-lg border border-indigo-100 bg-white p-3"><dt class="text-xs font-semibold uppercase text-gray-500">Pet</dt><dd class="mt-1 font-semibold"><a href="${petLink}" class="text-blue-700 hover:underline">${escapeHtml(petName)}</a></dd></div>
-                                        <div class="rounded-lg border border-indigo-100 bg-white p-3 sm:col-span-2"><dt class="text-xs font-semibold uppercase text-gray-500">Source Application</dt><dd class="mt-1 break-all font-mono text-sm text-gray-900">${escapeHtml(adoption.applicationId || item.id)}</dd><a href="application.html#application-${encodeURIComponent(adoption.applicationId || item.id)}" class="mt-1 inline-flex text-sm font-semibold text-blue-700 hover:underline">View source application</a></div>
+                                        <div class="rounded-lg border border-indigo-100 bg-white p-3 sm:col-span-2"><dt class="text-xs font-semibold uppercase text-gray-500">Source Application</dt><dd class="mt-1"><a href="application.html#application-${encodeURIComponent(adoption.applicationId || item.id)}" class="inline-flex text-sm font-semibold text-blue-700 hover:underline">View application details</a></dd></div>
                                         <div class="rounded-lg border border-indigo-100 bg-white p-3"><dt class="text-xs font-semibold uppercase text-gray-500">Approved Date</dt><dd class="mt-1 font-semibold text-gray-900">${escapeHtml(formatDateTime(adoption.approvalDate))}</dd></div>
                                         <div class="rounded-lg border border-indigo-100 bg-white p-3"><dt class="text-xs font-semibold uppercase text-gray-500">Confirmed Handover Date</dt><dd class="mt-1 font-semibold text-gray-900">${escapeHtml(formatDateTime(adoption.handoverScheduledAt || adoption.handoverDate))}</dd></div>
                                         <div class="rounded-lg border border-indigo-100 bg-white p-3"><dt class="text-xs font-semibold uppercase text-gray-500">Completion Date</dt><dd class="mt-1 font-semibold text-gray-900">${escapeHtml(formatDateTime(adoption.completedAt))}</dd></div>
@@ -195,6 +182,7 @@
                                     <div class="mt-4 border-t border-red-100 pt-4">
                                         <p class="font-semibold text-red-900">Cancellation reason</p>
                                         <p class="mt-1 whitespace-pre-wrap text-sm text-red-800">${escapeHtml(adoption.cancellationReason || "Not recorded")}</p>
+                                        <p class="mt-2 text-xs text-red-700">${adoption.cancelledBy ? "Cancelled by HALAS staff before handover." : "Cancelled as part of the adoption workflow."}</p>
                                         <p class="mt-2 text-xs text-red-700">Cancelled: ${escapeHtml(formatDate(adoption.cancelledAt))}</p>
                                     </div>
                                 ` : ""}
@@ -225,11 +213,6 @@
             renderHistory(applications);
         }
 
-        logoutBtn.addEventListener("click", async () => {
-            await signOut(auth);
-            window.location.replace("../login.html");
-        });
-
         onAuthStateChanged(auth, async (user) => {
             if (!user) {
                 window.location.replace("../login.html");
@@ -254,7 +237,6 @@
         lucide.createIcons();
     </script>
     <script type="module" src="../protected-page.mjs"></script>
-    <script src="../mobile-nav.js"></script>
 </body>
 </html>
 

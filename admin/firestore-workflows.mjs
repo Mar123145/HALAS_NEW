@@ -806,6 +806,9 @@ export async function withdrawApplicationAtomically(db, applicationId, userId, w
     const applicationRef = doc(db, "applications", applicationId);
     const appointmentId = `${applicationId}_visit`;
     const reason = String(withdrawalReason || "").trim().slice(0, 500);
+    if (!reason) {
+        throw workflowConflict("withdrawal-reason-required", "Please provide a reason for withdrawing your application.");
+    }
 
     return runTransaction(db, async (transaction) => {
         const applicationSnapshot = await transaction.get(applicationRef);

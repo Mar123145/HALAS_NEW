@@ -207,13 +207,14 @@ test("availability submission explains the next step and that no action is requi
     assert.match(page, /title: notificationSent \? "Availability Submitted"/);
 });
 
-test("admin scheduler presents selectable adopter options and an exact-time range summary", async () => {
+test("admin scheduler presents selectable adopter options and range-filtered exact times", async () => {
     const page = await source("admin/schedule-visit.html");
     assert.match(page, /Home Visit Scheduling/);
     assert.match(page, /Adopter Availability/);
     assert.match(page, /Option \$\{index \+ 1\}/);
     assert.match(page, /selectButton\.textContent = selected \? "Selected" : "Select"/);
-    assert.match(page, /Selected Availability/);
+    assert.match(page, /visitDateInput\.value = option\.date/);
+    assert.match(page, /selectedDateAvailability\(\)\.filter\(\(time\) => selectedTimeFitsCurrentAvailability\(time\)\)/);
     assert.match(page, /Choose the exact Home Visit time inside this range below/);
     assert.match(page, /selectedTimeFitsCurrentAvailability/);
 });
@@ -255,6 +256,15 @@ test("adopter Home Visits derives appointment reads from owned applications", as
     assert.match(page, /applicationDoc\.data\(\)\.activeAppointmentId/);
     assert.match(page, /getDoc\(doc\(db, "appointments", appointmentId\)\)/);
     assert.doesNotMatch(page, /collection\(db, "appointments"\)/);
+});
+
+test("successful Home Visit confirmation updates the page without a redundant Firestore reload", async () => {
+    const page = await source("user/appointment.html");
+    const confirmation = page.match(/window\.confirmHomeVisit = async function[\s\S]*?(?=window\.requestVisitChange)/)?.[0] || "";
+    assert.match(confirmation, /await confirmHomeVisitScheduleAtomically\(db, visitId, currentUser\.uid\)/);
+    assert.match(confirmation, /status: "scheduled"/);
+    assert.match(confirmation, /renderAppointments\(userAppointments\)/);
+    assert.doesNotMatch(confirmation, /loadAppointments\(/);
 });
 
 test("request-another-schedule requires future replacement availability and keeps notes optional", async () => {

@@ -79,3 +79,28 @@ test("modal fallbacks do not expose generic prototype text", async () => {
         assert.doesNotMatch(html, />Message content<\/p>/);
     }
 });
+
+test("visible dates use month names and visible times use 12-hour clock without seconds", async () => {
+    const paths = [
+        "admin/application-details.html",
+        "admin/dashboard.html",
+        "admin/home-evaluation.html",
+        "admin/messages.html",
+        "admin/pet-details.html",
+        "admin/schedule-visit.html",
+        "user/adoption-history.html",
+        "user/application.html",
+        "user/appointment.html",
+        "user/dashboard.html",
+        "user/messages.html",
+        "user/pet-details.html"
+    ];
+    const pages = await Promise.all(paths.map(page));
+    const visibleDateCode = pages.join("\n");
+
+    assert.doesNotMatch(visibleDateCode, /month:\s*"short"/);
+    assert.doesNotMatch(visibleDateCode, /toLocale(?:DateString|TimeString|String)\(\s*(?:\)|\[\]|undefined)/);
+    assert.doesNotMatch(visibleDateCode, /escapeHtml\(option\.(?:date|availableFrom|availableUntil|preferredTime)\)/);
+    assert.match(visibleDateCode, /toLocaleDateString\("en-US",\s*\{[\s\S]*?month:\s*"long"/);
+    assert.match(visibleDateCode, /toLocaleTimeString\("en-US",\s*\{[\s\S]*?minute:\s*"2-digit"[\s\S]*?hour12:\s*true/);
+});

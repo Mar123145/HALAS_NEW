@@ -1,18 +1,11 @@
 (function () {
-  function ready(callback) {
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", callback);
-    } else {
-      callback();
-    }
-  }
-
-  ready(function () {
+  function initializePublicMobileNavigation() {
     const nav = document.querySelector("nav");
     if (!nav || nav.dataset.mobileNavReady === "true") return;
 
     const desktopMenu = nav.querySelector(".hidden.md\\:flex");
-    if (!desktopMenu) return;
+    const shell = desktopMenu?.parentElement;
+    if (!desktopMenu || !shell) return;
 
     nav.dataset.mobileNavReady = "true";
 
@@ -30,23 +23,19 @@
       const clone = item.cloneNode(true);
       clone.removeAttribute("id");
       clone.className = "flex items-center justify-center w-full px-4 py-3 rounded-xl border border-gray-200 text-gray-800 font-medium hover:bg-gray-50";
-
-      if (clone.tagName === "BUTTON" && /log out/i.test(clone.textContent || "")) {
-        clone.addEventListener("click", function () {
-          const originalLogout = document.getElementById("logoutBtn");
-          if (originalLogout) originalLogout.click();
-        });
+      if (clone.tagName === "BUTTON") {
+        clone.addEventListener("click", function () { item.click(); });
       }
-
       mobileMenu.appendChild(clone);
     });
 
-    nav.appendChild(toggle);
+    shell.appendChild(toggle);
     nav.insertAdjacentElement("afterend", mobileMenu);
 
     toggle.addEventListener("click", function () {
       const isHidden = mobileMenu.classList.toggle("hidden");
       toggle.setAttribute("aria-expanded", String(!isHidden));
+      toggle.setAttribute("aria-label", isHidden ? "Open navigation menu" : "Close navigation menu");
       toggle.innerHTML = isHidden
         ? '<i data-lucide="menu" class="w-6 h-6"></i>'
         : '<i data-lucide="x" class="w-6 h-6"></i>';
@@ -54,6 +43,11 @@
     });
 
     if (window.lucide) window.lucide.createIcons();
-  });
-})();
+  }
 
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initializePublicMobileNavigation);
+  } else {
+    initializePublicMobileNavigation();
+  }
+})();

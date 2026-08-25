@@ -4,6 +4,7 @@
   "scripts": {
     "test:rules": "firebase emulators:exec --only firestore \"node --test tests/firestore.rules.test.js\"",
     "test:auth": "node --test tests/auth-navigation.test.mjs",
+    "test:navigation": "node --test tests/navigation-consistency.test.mjs",
     "test:messages-ui": "node --test tests/admin-messaging-ui.test.mjs",
     "test:admin-handovers": "node --test tests/admin-overview-handovers.test.mjs",
     "test:dashboard-adoption": "node --test tests/adopter-dashboard-adoption.test.mjs",

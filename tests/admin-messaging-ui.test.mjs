@@ -18,15 +18,13 @@ function assertModuleScriptParses(html) {
     assert.doesNotThrow(() => new Function(withoutImports));
 }
 
-test("admin messages uses the established admin navigation and dashboard content shell", async () => {
+test("admin messages uses the shared authenticated header and dashboard content shell", async () => {
     const html = await loadMessagesPage();
 
-    assert.match(html, /<nav class="sticky top-0 z-50 border-b border-gray-200 bg-white\/95 backdrop-blur">/);
+    assert.match(html, /<header id="authenticatedHeader" class="min-h-16"/);
+    assert.match(html, /<script type="module" src="\.\.\/authenticated-header\.mjs"><\/script>/);
+    assert.doesNotMatch(html, /<nav\b/);
     assert.match(html, /max-w-7xl mx-auto px-4 sm:px-6 lg:px-8/);
-    assert.match(html, /href="dashboard.html"[^>]*>Dashboard<\/a>/);
-    assert.match(html, /href="add-pet.html"[^>]*>Add Animal<\/a>/);
-    assert.match(html, /href="schedule-visit.html"[^>]*>Propose Home Visit<\/a>/);
-    assert.match(html, /href="messages.html" aria-current="page"/);
     assert.match(html, /bg-white border border-gray-200 rounded-xl shadow-sm/);
     assert.doesNotMatch(html, /lg:grid-cols-\[260px_minmax\(0,1fr\)\]/);
 });
@@ -44,7 +42,7 @@ test("conversation management is presented as one compact responsive workflow pa
     assert.match(html, /group\.needsReply = latest\.role !== "admin"/);
     assert.match(html, /Awaiting reply/);
     assert.match(html, /sm:max-w-\[72%\]/);
-    assert.match(html, /<script src="\.\.\/mobile-nav\.js"><\/script>/);
+    assert.doesNotMatch(html, /mobile-nav\.js|mobileLogoutBtn|logoutBtn\.addEventListener/);
     assertModuleScriptParses(html);
 });
 

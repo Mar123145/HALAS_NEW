@@ -9,23 +9,8 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body class="bg-slate-50 text-gray-900 font-sans min-h-screen">
-    <nav class="sticky top-0 z-50 border-b border-gray-200 bg-white/95 backdrop-blur">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-            <a href="dashboard.html" class="font-bold text-2xl text-blue-600">
-                <span>HALAS</span>
-            </a>
-
-            <div class="hidden md:flex items-center gap-1">
-                <button type="button" data-admin-tab="overview" onclick="switchTab('overview')" class="px-3 py-2 rounded-lg bg-blue-50 text-blue-700 font-semibold">Overview</button>
-                <button type="button" data-admin-tab="applications" onclick="switchTab('applications')" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Applications</button>
-                <button type="button" data-admin-tab="profiles" onclick="switchTab('profiles')" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Private Profiles</button>
-                <button type="button" data-admin-tab="pets" onclick="switchTab('pets')" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Public Listings</button>
-                <button type="button" data-admin-tab="visits" onclick="switchTab('visits')" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Home Visits</button>
-                <a href="messages.html" class="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium">Messages</a>
-                <button id="logoutBtn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl"><i data-lucide="log-out" class="w-4 h-4"></i>Log Out</button>
-            </div>
-        </div>
-    </nav>
+    <header id="authenticatedHeader" class="min-h-16" aria-label="Authenticated navigation"></header>
+    <script type="module" src="../authenticated-header.mjs"></script>
 
     <div id="loadingOverlay" class="fixed inset-0 bg-white z-[120] flex items-center justify-center px-4">
         <div class="text-center">
@@ -65,7 +50,7 @@
 
             <section id="content-overview" class="tab-content space-y-8">
                 <div class="grid md:grid-cols-4 gap-6">
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 border-l-4 border-l-blue-600">
+                    <button type="button" data-overview-metric="total-animals" onclick="openOverviewMetric('pets', 'all')" aria-label="View all animals" class="w-full bg-white rounded-xl shadow-sm border border-gray-100 p-6 border-l-4 border-l-blue-600 text-left hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow">
                         <div class="flex items-start justify-between">
                             <div>
                                 <p class="text-sm text-gray-500 mb-2">Total Animals</p>
@@ -74,9 +59,9 @@
                             </div>
                             <i data-lucide="paw-print" class="w-8 h-8 text-blue-200"></i>
                         </div>
-                    </div>
+                    </button>
 
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 border-l-4 border-l-green-600">
+                    <button type="button" data-overview-metric="adopted" onclick="openOverviewMetric('pets', 'adopted')" aria-label="View adopted animals" class="w-full bg-white rounded-xl shadow-sm border border-gray-100 p-6 border-l-4 border-l-green-600 text-left hover:shadow-md focus:outline-none focus:ring-2 focus:ring-green-500 transition-shadow">
                         <div class="flex items-start justify-between">
                             <div>
                                 <p class="text-sm text-gray-500 mb-2">Adopted</p>
@@ -85,9 +70,9 @@
                             </div>
                             <i data-lucide="check-circle" class="w-8 h-8 text-green-200"></i>
                         </div>
-                    </div>
+                    </button>
 
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 border-l-4 border-l-yellow-500">
+                    <button type="button" data-overview-metric="pending-reviews" onclick="openOverviewMetric('applications', 'pending')" aria-label="View pending application reviews" class="w-full bg-white rounded-xl shadow-sm border border-gray-100 p-6 border-l-4 border-l-yellow-500 text-left hover:shadow-md focus:outline-none focus:ring-2 focus:ring-yellow-500 transition-shadow">
                         <div class="flex items-start justify-between">
                             <div>
                                 <p class="text-sm text-gray-500 mb-2">Pending Reviews</p>
@@ -96,9 +81,9 @@
                             </div>
                             <i data-lucide="clock" class="w-8 h-8 text-yellow-200"></i>
                         </div>
-                    </div>
+                    </button>
 
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 border-l-4 border-l-indigo-600">
+                    <button type="button" data-overview-metric="scheduled-visits" onclick="openOverviewMetric('visits')" aria-label="View scheduled home visits" class="w-full bg-white rounded-xl shadow-sm border border-gray-100 p-6 border-l-4 border-l-indigo-600 text-left hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-shadow">
                         <div class="flex items-start justify-between">
                             <div>
                                 <p class="text-sm text-gray-500 mb-2">Scheduled Home Visits</p>
@@ -107,7 +92,7 @@
                             </div>
                             <i data-lucide="calendar-check" class="w-8 h-8 text-indigo-200"></i>
                         </div>
-                    </div>
+                    </button>
                 </div>
 
                 <div class="grid lg:grid-cols-3 gap-8">
@@ -165,7 +150,7 @@
                     <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
                         <div class="flex items-center justify-between mb-4">
                             <h3 class="text-lg font-bold text-gray-900">Available Animals</h3>
-                            <button type="button" onclick="switchTab('pets')" class="text-blue-600 hover:text-blue-700 font-medium text-sm">View animals</button>
+                            <button type="button" onclick="switchTab('pets')" class="text-blue-600 hover:text-blue-700 font-medium text-sm">See all</button>
                         </div>
                         <div id="availablePetsList" class="space-y-3">
                             <p class="text-gray-500 text-sm">Loading animals...</p>
@@ -182,7 +167,7 @@
                             <p class="text-gray-500">Review, approve, or reject adoption requests.</p>
                         </div>
                         <div class="flex flex-wrap gap-3">
-                            <input id="applicationSearchInput" type="search" placeholder="Search adopter, pet, application ID, or contact..." aria-label="Search applications" class="border border-gray-300 rounded-xl px-3 py-2 text-sm w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <input id="applicationSearchInput" type="search" placeholder="Search adopter, pet, email, or phone..." aria-label="Search applications" class="border border-gray-300 rounded-xl px-3 py-2 text-sm w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-blue-500">
                             <select id="applicationStatusFilter" class="border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                                 <option value="all">All Workflow Stages</option>
                                 <option value="pending">Pending</option>
@@ -234,7 +219,8 @@
                             <select id="petStatusFilter" class="border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                                 <option value="all">All Status</option>
                                 <option value="available">Available</option>
-                                <option value="pending">Pending</option>
+                                <option value="pending">Pending Listing Review</option>
+                                <option value="unavailable">Unavailable</option>
                                 <option value="reserved">Reserved</option>
                                 <option value="adopted">Adopted</option>
                             </select>
@@ -373,7 +359,7 @@
                 </div>
                 <div>
                     <label for="rescheduleTimeInput" class="block text-sm font-medium text-gray-700">New Time</label>
-                    <input id="rescheduleTimeInput" type="time" step="900" class="mt-1 px-4 py-3 w-full border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <select id="rescheduleTimeInput" data-fixed-time data-time-start="09:00" data-time-end="16:00" class="mt-1 px-4 py-3 w-full border border-gray-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
                 </div>
             </div>
             <p id="rescheduleError" class="hidden text-sm text-red-600 mt-3">Please choose a valid future date and time.</p>
@@ -419,13 +405,14 @@
             summarizeDashboardLifecycle
         } from "./dashboard-lifecycle-counts.mjs";
         import { createWorkflowNotification } from "../user/workflow-notifications.mjs";
+        import { initializeFixedTimeSelects } from "../fixed-time-selects.mjs";
 
 
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
         const db = getFirestore(app);
+        initializeFixedTimeSelects();
 
-        const logoutBtn = document.getElementById("logoutBtn");
         const loadingOverlay = document.getElementById("loadingOverlay");
         const adminWelcome = document.getElementById("adminWelcome");
 
@@ -544,10 +531,11 @@
 
         function showMessage(text, { title = "Unable to Complete", tone = "red", redirectTo = "" } = {}) {
             const isWarning = tone === "amber";
+            const isSuccess = tone === "green";
             messageTitle.textContent = title;
             messageText.textContent = text;
-            messageIcon.className = `w-14 h-14 rounded-full ${isWarning ? "bg-amber-50" : "bg-red-50"} flex items-center justify-center mx-auto mb-4`;
-            messageIcon.innerHTML = `<i data-lucide="${isWarning ? "triangle-alert" : "circle-alert"}" class="w-7 h-7 ${isWarning ? "text-amber-600" : "text-red-600"}"></i>`;
+            messageIcon.className = `w-14 h-14 rounded-full ${isSuccess ? "bg-green-50" : isWarning ? "bg-amber-50" : "bg-red-50"} flex items-center justify-center mx-auto mb-4`;
+            messageIcon.innerHTML = `<i data-lucide="${isSuccess ? "check-circle" : isWarning ? "triangle-alert" : "circle-alert"}" class="w-7 h-7 ${isSuccess ? "text-green-600" : isWarning ? "text-amber-600" : "text-red-600"}"></i>`;
             messageModal.dataset.redirectTo = redirectTo;
             messageModal.classList.remove("hidden");
             lucide.createIcons();
@@ -650,13 +638,12 @@
 
         function formatDate(value) {
             if (!value) return "Not set";
-
-            if (value.toDate) {
-                return value.toDate().toLocaleDateString();
-            }
-
-            const parsed = new Date(value);
-            return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleDateString();
+            const date = value.toDate ? value.toDate() : new Date(value);
+            return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString("en-US", {
+                month: "long",
+                day: "numeric",
+                year: "numeric"
+            });
         }
 
         function getTimestampMillis(value) {
@@ -692,12 +679,13 @@
             if (!value) return "Not set";
             const date = value?.toDate ? value.toDate() : new Date(value);
             if (Number.isNaN(date.getTime())) return String(value);
-            return date.toLocaleString([], {
+            return date.toLocaleString("en-US", {
                 year: "numeric",
-                month: "short",
+                month: "long",
                 day: "numeric",
                 hour: "numeric",
-                minute: "2-digit"
+                minute: "2-digit",
+                hour12: true
             });
         }
 
@@ -1028,8 +1016,8 @@
             pendingHandoversList.innerHTML = pendingHandovers.slice(0, 5).map((adoption) => {
                 const application = applications.find((item) => item.id === adoption.applicationId);
                 const pet = pets.find((item) => item.id === adoption.petId);
-                const petName = application ? getPetName(application) : pet?.name || adoption.petId || "Unknown pet";
-                const adopterName = application ? getPersonName(application) : adoption.adopterId || "Unknown adopter";
+                const petName = application ? getPetName(application) : pet?.name || "Pet record unavailable";
+                const adopterName = application ? getPersonName(application) : "Adopter record unavailable";
                 const scheduleValue = adoption.handoverScheduledAt || adoption.handoverDate;
                 const schedule = scheduleValue ? formatDateTime(scheduleValue) : "Not Scheduled";
                 const handoverStatus = normalizeStatus(adoption.handoverStatus || "not_scheduled").replaceAll("_", " ");
@@ -1055,7 +1043,7 @@
         }
 
         function renderAvailablePetsList() {
-            const availablePets = pets.filter((pet) => normalizeStatus(pet.status, "available") === "available").slice(0, 5);
+            const availablePets = pets.filter((pet) => normalizeStatus(pet.status, "available") === "available").slice(0, 3);
 
             if (!availablePets.length) {
                 availablePetsList.innerHTML = `<p class="text-gray-500 text-sm">No available animals found.</p>`;
@@ -1080,7 +1068,6 @@
                 const status = normalizeStatus(app.status);
                 const workflowStage = applicationWorkflowStage(app);
                 const haystack = [
-                    app.id,
                     getPersonName(app),
                     getPetName(app),
                     app.email,
@@ -1242,7 +1229,6 @@
                             </span>
                         </div>
                         <dl class="space-y-2 text-sm mb-5">
-                            <div><dt class="font-semibold text-gray-700 inline">Profile ID:</dt> <dd class="inline text-gray-500 break-all">${escapeHtml(profile.id)}</dd></div>
                             <div><dt class="font-semibold text-gray-700 inline">Sex:</dt> <dd class="inline text-gray-500">${escapeHtml(profile.sex || "Not set")}</dd></div>
                             <div><dt class="font-semibold text-gray-700 inline">Weight:</dt> <dd class="inline text-gray-500">${weight}</dd></div>
                             <div><dt class="font-semibold text-gray-700 inline">Health:</dt> <dd class="inline text-gray-500">${escapeHtml(profile.healthStatus || "Not set")}</dd></div>
@@ -1333,6 +1319,8 @@
                 publicTags,
                 tags: publicTags,
                 category: profile.publicCategory || species,
+                size: profile.publicSize || existingListing?.size || null,
+                city: profile.publicLocation || existingListing?.city || "HALAS Sanctuary",
                 createdAt: existingListing?.createdAt || serverTimestamp(),
                 updatedAt: serverTimestamp(),
                 publishedAt: existingListing?.publishedAt || serverTimestamp(),
@@ -1361,7 +1349,7 @@
                     <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
                         <div>
                             <h4 class="font-semibold text-gray-900 text-lg">${escapeHtml(getPersonName(visit))}</h4>
-                            <p class="text-sm text-gray-500">${escapeHtml(visit.scheduleText || formatDate(visit.scheduledAt || visit.date))}</p>
+                            <p class="text-sm text-gray-500">${escapeHtml(formatDateTime(visit.scheduledAt || visit.date || visit.scheduleText))}</p>
                             <p class="text-sm text-gray-500">${escapeHtml(visit.homeVisitAddressSnapshot || visit.location || "Confirmed residential address")}</p>
                             <p class="text-sm text-gray-500">${escapeHtml(visit.note || "No note added.")}</p>
                             ${visit.requestNote ? `<p class="mt-2 text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">${escapeHtml(visit.requestNote)}</p>` : ""}
@@ -1404,7 +1392,8 @@
                 available: lifecycleCounts.availablePets,
                 reserved: lifecycleCounts.reservedPets,
                 adopted: lifecycleCounts.adoptedPets,
-                pending: pets.filter((pet) => normalizeStatus(pet.status) === "pending").length
+                pending: lifecycleCounts.pendingPets,
+                unavailable: lifecycleCounts.unavailablePets
             };
 
             if (adoptionChart) adoptionChart.destroy();
@@ -1453,10 +1442,10 @@
             statusChart = new Chart(ctxStatus, {
                 type: "doughnut",
                 data: {
-                    labels: ["Available", "Reserved", "Adopted", "Pending Review"],
+                    labels: ["Available", "Reserved", "Adopted", "Pending Listing Review", "Unavailable"],
                     datasets: [{
-                        data: [statusCounts.available, statusCounts.reserved, statusCounts.adopted, statusCounts.pending],
-                        backgroundColor: ["#10b981", "#3b82f6", "#6366f1", "#f59e0b"],
+                        data: [statusCounts.available, statusCounts.reserved, statusCounts.adopted, statusCounts.pending, statusCounts.unavailable],
+                        backgroundColor: ["#10b981", "#3b82f6", "#6366f1", "#f59e0b", "#64748b"],
                         borderWidth: 0,
                         hoverOffset: 4
                     }]
@@ -1484,10 +1473,28 @@
                 </div>
                 <div class="flex items-center gap-2">
                     <div class="w-3 h-3 rounded-full bg-amber-500"></div>
-                    <span class="text-gray-500">Pending Review: ${statusCounts.pending}</span>
+                    <span class="text-gray-500">Pending Listing Review: ${statusCounts.pending}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded-full bg-slate-500"></div>
+                    <span class="text-gray-500">Unavailable: ${statusCounts.unavailable}</span>
                 </div>
             `;
         }
+
+        window.openOverviewMetric = function(tabId, status = "all") {
+            if (tabId === "pets") {
+                petSearchInput.value = "";
+                petStatusFilter.value = status;
+            }
+
+            if (tabId === "applications") {
+                applicationSearchInput.value = "";
+                applicationStatusFilter.value = status;
+            }
+
+            switchTab(tabId);
+        };
 
         window.switchTab = function(tabId) {
             document.querySelectorAll(".tab-content").forEach((section) => {
@@ -1497,8 +1504,10 @@
             document.querySelectorAll("[data-admin-tab]").forEach((button) => {
                 const isActive = button.dataset.adminTab === tabId;
                 button.className = isActive
-                    ? "px-3 py-2 rounded-lg bg-blue-50 text-blue-700 font-semibold"
-                    : "px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium";
+                    ? "px-3 py-2 rounded-lg bg-blue-50 text-blue-700 font-semibold whitespace-nowrap"
+                    : "px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50 font-medium whitespace-nowrap";
+                if (isActive) button.setAttribute("aria-current", "page");
+                else button.removeAttribute("aria-current");
             });
 
             const section = document.getElementById(`content-${tabId}`);
@@ -1603,6 +1612,7 @@
                     await markApplicationReviewingAtomically(db, applicationId, currentAdmin.uid);
                 }
 
+                let notificationWarningShown = false;
                 if (applicationRecord?.userId || applicationRecord?.applicantId) {
                     const userId = applicationRecord.userId || applicationRecord.applicantId;
                     const notificationTitle = status === "approved"
@@ -1631,11 +1641,20 @@
                                 : `<p>Your application for <strong>${escapeHtml(petName)}</strong> is now <strong>${escapeHtml(status)}</strong>.</p>`
                         );
                     });
-                    if (!notified) showMessage("The application was updated, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
+                    if (!notified) {
+                        notificationWarningShown = true;
+                        showMessage("The application was updated, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
+                    }
                 }
 
                 await loadAdminDashboard();
                 switchTab("applications");
+                if (!notificationWarningShown) {
+                    showMessage(`${applicantName}'s application for ${petName} is now ${status}.`, {
+                        title: status === "approved" ? "Application Approved" : status === "rejected" ? "Application Rejected" : "Application Updated",
+                        tone: "green"
+                    });
+                }
             } catch (error) {
                 console.error("Application update error:", error);
                 showMessage(isWorkflowConflict(error)
@@ -1669,6 +1688,7 @@
 
                 await loadAdminDashboard();
                 switchTab("pets");
+                showMessage(`${petName} is now marked as ${status}.`, { title: "Animal Status Updated", tone: "green" });
             } catch (error) {
                 console.error("Pet update error:", error);
                 showMessage(isWorkflowConflict(error)
@@ -1702,6 +1722,7 @@
                 if (actionButton) actionButton.disabled = true;
 
                 const committedVisit = await transitionVisitAtomically(db, visitId, status);
+                let notificationWarningShown = false;
                 if (committedVisit.userId || committedVisit.applicantId) {
                     const notificationTitle = "Home Visit Cancelled";
                     const notificationMessage = `Your Home Visit for ${getPetName(committedVisit)} was cancelled. HALAS may propose another schedule.`;
@@ -1717,11 +1738,17 @@
                         });
                         await queueEmail(committedVisit.email || committedVisit.applicantEmail, notificationTitle, `<p>${escapeHtml(notificationMessage)}</p>`);
                     });
-                    if (!notified) showMessage("The Home Visit was updated, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
+                    if (!notified) {
+                        notificationWarningShown = true;
+                        showMessage("The Home Visit was updated, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
+                    }
                 }
 
                 await loadAdminDashboard();
                 switchTab("visits");
+                if (!notificationWarningShown) {
+                    showMessage(`The Home Visit for ${getPetName(committedVisit)} was cancelled.`, { title: "Home Visit Cancelled", tone: "green" });
+                }
             } catch (error) {
                 console.error("Home Visit update error:", error);
                 showMessage(isWorkflowConflict(error) ? error.message : "Could not update the Home Visit because of a network or Firestore error.");
@@ -1750,6 +1777,10 @@
                 await batch.commit();
                 await loadAdminDashboard();
                 switchTab("profiles");
+                showMessage(`${profile.name || "This animal"} is now visible on the adoption website.`, {
+                    title: existingListing ? "Public Listing Updated" : "Animal Published",
+                    tone: "green"
+                });
             } catch (error) {
                 console.error("Profile publishing error:", error);
                 showMessage("Could not publish this profile. Check admin Firestore permissions.");
@@ -1793,6 +1824,7 @@
                 await batch.commit();
                 await loadAdminDashboard();
                 switchTab("profiles");
+                showMessage(`${profile?.name || "This animal"} was removed from the public adoption website.`, { title: "Listing Unpublished", tone: "green" });
             } catch (error) {
                 console.error("Profile unpublish error:", error);
                 showMessage("Could not remove this public listing. Check admin Firestore permissions.");
@@ -1875,6 +1907,7 @@
                 if (actionButton) actionButton.disabled = true;
                 const committedVisit = await resolveVisitRequestAtomically(db, visitId, resolution);
 
+                let notificationWarningShown = false;
                 if (userId) {
                     const notified = await runOptionalSideEffect("Visit request notification", async () => {
                         await createWorkflowNotification(db, `home-visit-request-resolved:${visitId}:${decision}:${getTimestampMillis(appointmentDateTime(committedVisit))}`, {
@@ -1888,10 +1921,16 @@
                         });
                         await queueEmail(email, notificationTitle, `<p>${escapeHtml(notificationMessage)}</p>`);
                     });
-                    if (!notified) showMessage("The visit request was resolved, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
+                    if (!notified) {
+                        notificationWarningShown = true;
+                        showMessage("The visit request was resolved, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
+                    }
                 }
                 await loadAdminDashboard();
                 switchTab("visits");
+                if (!notificationWarningShown) {
+                    showMessage(notificationMessage, { title: "Visit Request Resolved", tone: "green" });
+                }
             } catch (error) {
                 console.error("Visit request update error:", error);
                 showMessage(isWorkflowConflict(error) ? error.message : "Could not resolve this visit request because of a network or Firestore error.");
@@ -1957,11 +1996,6 @@
         petSearchInput.addEventListener("input", renderPetsGrid);
         profileSearchInput.addEventListener("input", renderProfilesGrid);
 
-        logoutBtn.addEventListener("click", async () => {
-            await signOut(auth);
-            window.location.replace("../admin-login.html");
-        });
-
         onAuthStateChanged(auth, async (user) => {
             if (!user) {
                 window.location.replace("../admin-login.html");
@@ -2000,6 +2034,5 @@
         lucide.createIcons();
     </script>
     <script type="module" src="../protected-page.mjs"></script>
-    <script src="../mobile-nav.js"></script>
 </body>
 </html>
