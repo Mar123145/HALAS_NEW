@@ -8,6 +8,13 @@ import {
     serverTimestamp,
     where
 } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
+import {
+    canTransitionAdoptionStatus,
+    canTransitionApplicationStatus,
+    canTransitionAppointmentStatus,
+    canTransitionHandoverStatus,
+    canTransitionPetStatus
+} from "./status-transitions.mjs";
 
 const ACTIVE_APPLICATION_STATUSES = new Set([
     "pending",
@@ -61,13 +68,22 @@ function workflowConflict(code, message) {
     return error;
 }
 
-function normalizedDecisionReason(value, label = "reason") {
+function requireStatusTransition(kind, from, to, guard) {
+    if (!guard(from, to)) {
+        throw workflowConflict(
+            `${kind}-transition-stale`,
+            `The ${kind} status changed and can no longer move from ${String(from || "unknown")} to ${String(to)}. Refresh and try again.`
+        );
+    }
+}
+
+function normalizedDecisionReason(value, label = "reason", maxLength = 500) {
     const reason = String(value || "").trim();
     if (!reason) {
         throw workflowConflict(`missing-${label}`, `Enter a ${label.replaceAll("-", " ")} before continuing.`);
     }
-    if (reason.length > 500) {
-        throw workflowConflict(`${label}-too-long`, `Keep the ${label.replaceAll("-", " ")} to 500 characters or fewer.`);
+    if (reason.length > maxLength) {
+        throw workflowConflict(`${label}-too-long`, `Keep the ${label.replaceAll("-", " ")} to ${maxLength} characters or fewer.`);
     }
     return reason;
 }
@@ -179,6 +195,63 @@ export async function createApplicationAtomically(db, userId, petId, application
     }
 }
 
+export async function markApplicationReviewingAtomically(db, applicationId, adminId) {
+    if (!adminId) throw workflowConflict("admin-missing", "The administrator identity is unavailable.");
+    const applicationRef = doc(db, "applications", applicationId);
+    return runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(applicationRef);
+        const application = requireDocument(snapshot, "application-missing", "This application no longer exists.");
+        requireStatusTransition("application", application.status, "reviewing", canTransitionApplicationStatus);
+        transaction.update(applicationRef, { status: "reviewing", updatedAt: serverTimestamp() });
+        return application;
+    });
+}
+
+function requireEditablePetListingTransition(pet, nextStatus) {
+    if (["reserved", "adopted"].includes(normalizedStatus(pet.status))) {
+        throw workflowConflict("pet-workflow-managed", "This animal entered the adoption workflow. Refresh before editing its public listing.");
+    }
+    requireStatusTransition("pet", pet.status, nextStatus, canTransitionPetStatus);
+}
+
+export async function updatePetListingStatusAtomically(db, petId, nextStatus, adminId) {
+    if (!adminId) throw workflowConflict("admin-missing", "The administrator identity is unavailable.");
+    const petRef = doc(db, "pets", petId);
+    return runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(petRef);
+        const pet = requireDocument(snapshot, "pet-missing", "This animal no longer exists.");
+        requireEditablePetListingTransition(pet, nextStatus);
+        transaction.update(petRef, {
+            status: nextStatus,
+            adoptionStatus: nextStatus,
+            updatedAt: serverTimestamp()
+        });
+        return pet;
+    });
+}
+
+export async function updatePetProfileAtomically(db, petId, privateProfile, publicListing, adminId) {
+    if (!adminId) throw workflowConflict("admin-missing", "The administrator identity is unavailable.");
+    const petRef = doc(db, "pets", petId);
+    const profileRef = doc(db, "petProfiles", petId);
+    return runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(petRef);
+        const pet = requireDocument(snapshot, "pet-missing", "This animal no longer exists.");
+        requireEditablePetListingTransition(pet, publicListing.status);
+        transaction.set(profileRef, privateProfile);
+        transaction.set(petRef, {
+            ...publicListing,
+            adoptionStatus: publicListing.status,
+            activeAdoptionId: pet.activeAdoptionId || null,
+            reservedAt: pet.reservedAt || null,
+            adoptedAt: pet.adoptedAt || null,
+            lifecycleLocked: pet.lifecycleLocked === false ? false : true,
+            createdAt: pet.createdAt || publicListing.createdAt
+        });
+        return pet;
+    });
+}
+
 function appointmentSlotId(appointment) {
     if (Number.isInteger(appointment?.slotKey)) return String(appointment.slotKey);
     return appointment?.slotId || null;
@@ -214,6 +287,7 @@ export async function approveApplicationAtomically(db, applicationId, adminId) {
     const adoptionRef = doc(db, "adoptions", applicationId);
     const approvalAppointmentId = routingApplication.activeAppointmentId || `${applicationId}_visit`;
     const approvalAppointmentRef = doc(db, "appointments", approvalAppointmentId);
+    const approvalEvaluationRef = doc(db, "homeEvaluations", approvalAppointmentId);
     const competingAppointmentRefs = [...new Map([
         ...candidateRefs.map((reference) => {
             const canonicalId = `${reference.id}_visit`;
@@ -225,11 +299,12 @@ export async function approveApplicationAtomically(db, applicationId, adminId) {
     ]).values()];
 
     return runTransaction(db, async (transaction) => {
-        const [applicationSnapshot, petSnapshot, adoptionSnapshot, approvalAppointmentSnapshot, ...candidateSnapshots] = await Promise.all([
+        const [applicationSnapshot, petSnapshot, adoptionSnapshot, approvalAppointmentSnapshot, approvalEvaluationSnapshot, ...candidateSnapshots] = await Promise.all([
             transaction.get(applicationRef),
             transaction.get(petRef),
             transaction.get(adoptionRef),
             transaction.get(approvalAppointmentRef),
+            transaction.get(approvalEvaluationRef),
             ...candidateRefs.map((reference) => transaction.get(reference))
         ]);
         const application = requireDocument(
@@ -249,6 +324,9 @@ export async function approveApplicationAtomically(db, applicationId, adminId) {
             "home-evaluation-missing",
             "Complete the Home Evaluation and mark the applicant Suitable before approving this application."
         );
+        const approvalEvaluation = approvalEvaluationSnapshot.exists()
+            ? approvalEvaluationSnapshot.data()
+            : approvalAppointment;
 
         if (canonicalApplicationStatus(application.status) !== "home_visit_completed") {
             throw workflowConflict("application-stale", "Complete the Home Evaluation and mark the applicant Suitable before approving this application.");
@@ -256,9 +334,11 @@ export async function approveApplicationAtomically(db, applicationId, adminId) {
         if (application.activeAppointmentId !== approvalAppointmentId
             || approvalAppointment.applicationId !== applicationId
             || canonicalAppointmentStatus(approvalAppointment.status) !== "completed"
-            || normalizedStatus(approvalAppointment.evaluationResult) !== "suitable"
-            || !approvalAppointment.evaluatedAt
-            || !approvalAppointment.evaluatedBy) {
+            || (approvalEvaluation.applicationId && approvalEvaluation.applicationId !== applicationId)
+            || (approvalEvaluation.appointmentId && approvalEvaluation.appointmentId !== approvalAppointmentId)
+            || normalizedStatus(approvalEvaluation.evaluationResult) !== "suitable"
+            || !approvalEvaluation.evaluatedAt
+            || !approvalEvaluation.evaluatedBy) {
             throw workflowConflict("home-evaluation-incomplete", "Complete the Home Evaluation and mark the applicant Suitable before approving this application.");
         }
         if (application.petId !== petRef.id || !adopterId) {
@@ -310,6 +390,8 @@ export async function approveApplicationAtomically(db, applicationId, adminId) {
             }
         });
 
+        requireStatusTransition("application", application.status, "approved", canTransitionApplicationStatus);
+        requireStatusTransition("pet", pet.status, "reserved", canTransitionPetStatus);
         transaction.update(applicationRef, {
             status: "approved",
             updatedAt: serverTimestamp()
@@ -347,6 +429,7 @@ export async function approveApplicationAtomically(db, applicationId, adminId) {
             updatedAt: serverTimestamp()
         });
         competingApplications.forEach((candidate) => {
+            requireStatusTransition("application", candidate.data.status, "rejected", canTransitionApplicationStatus);
             const activeAppointment = appointmentsToCancel.find((appointment) => appointment.data.applicationId === candidate.id);
             const updates = {
                 status: "rejected",
@@ -360,6 +443,7 @@ export async function approveApplicationAtomically(db, applicationId, adminId) {
             transaction.update(candidate.ref, updates);
         });
         appointmentsToCancel.forEach((appointment) => {
+            requireStatusTransition("appointment", appointment.data.status, "cancelled", canTransitionAppointmentStatus);
             const updates = {
                 status: "cancelled",
                 cancelledAt: serverTimestamp(),
@@ -405,16 +489,38 @@ export async function scheduleHandoverAtomically(db, applicationId, adminId, han
     return runTransaction(db, async (transaction) => {
         const adoptionSnapshot = await transaction.get(adoptionRef);
         const adoption = requireDocument(adoptionSnapshot, "adoption-missing", "The adoption record no longer exists.");
+        if (!adoption.applicationId || !adoption.petId) {
+            throw workflowConflict("handover-relationship-stale", "The adoption links changed. Refresh before proposing a handover.");
+        }
+        const applicationRef = doc(db, "applications", adoption.applicationId || applicationId);
+        const petRef = doc(db, "pets", adoption.petId);
+        const [applicationSnapshot, petSnapshot] = await Promise.all([
+            transaction.get(applicationRef),
+            transaction.get(petRef)
+        ]);
+        const application = requireDocument(applicationSnapshot, "application-missing", "The linked application no longer exists.");
+        const pet = requireDocument(petSnapshot, "pet-missing", "The linked pet no longer exists.");
+        const applicationAdopterId = application.userId || application.applicantId;
         if (normalizedStatus(adoption.status) !== "pending_handover") {
             throw workflowConflict("adoption-stale", "This adoption is no longer pending handover.");
+        }
+        if (adoption.applicationId !== applicationId
+            || application.petId !== adoption.petId
+            || !applicationAdopterId
+            || applicationAdopterId !== adoption.adopterId
+            || canonicalApplicationStatus(application.status) !== "approved"
+            || normalizedStatus(pet.status) !== "reserved"
+            || pet.activeAdoptionId !== applicationId) {
+            throw workflowConflict("handover-relationship-stale", "The application, adoption, or pet changed. Refresh before proposing a handover.");
         }
         if (!(handoverDate instanceof Date) || handoverDate.getTime() <= Date.now()) {
             throw workflowConflict("invalid-handover-time", "Choose a valid future handover date and time.");
         }
         const handoverStatus = normalizedStatus(adoption.handoverStatus, "not_scheduled");
-        if (!["not_scheduled", "proposed", "reschedule_requested"].includes(handoverStatus)) {
-            throw workflowConflict("handover-stale", "This handover can no longer be proposed.");
+        if (!["not_scheduled", "reschedule_requested"].includes(handoverStatus)) {
+            throw workflowConflict("handover-stale", "This handover changed after the page loaded. Refresh before proposing another time.");
         }
+        requireStatusTransition("handover", adoption.handoverStatus || "not_scheduled", "proposed", canTransitionHandoverStatus);
         transaction.update(adoptionRef, {
             handoverDate,
             handoverStatus: "proposed",
@@ -447,6 +553,7 @@ export async function confirmHandoverAtomically(db, adoptionId, userId) {
         if (!scheduledAt || scheduledAt.toMillis() <= Date.now()) {
             throw workflowConflict("handover-time-passed", "This handover proposal has already passed. Request help from HALAS.");
         }
+        requireStatusTransition("handover", adoption.handoverStatus, "scheduled", canTransitionHandoverStatus);
         transaction.update(adoptionRef, {
             handoverStatus: "scheduled",
             handoverConfirmedAt: serverTimestamp(),
@@ -474,6 +581,7 @@ export async function requestHandoverRescheduleAtomically(db, adoptionId, userId
             || normalizedStatus(adoption.handoverStatus) !== "proposed") {
             throw workflowConflict("handover-stale", "This handover proposal is no longer available for rescheduling.");
         }
+        requireStatusTransition("handover", adoption.handoverStatus, "reschedule_requested", canTransitionHandoverStatus);
         transaction.update(adoptionRef, {
             handoverStatus: "reschedule_requested",
             handoverRescheduleRequestedAt: serverTimestamp(),
@@ -487,20 +595,32 @@ export async function requestHandoverRescheduleAtomically(db, adoptionId, userId
 
 export async function rejectApplicationAtomically(db, applicationId, adminId, rejectionReason) {
     if (!adminId) throw workflowConflict("admin-missing", "The administrator identity is unavailable.");
-    const reason = normalizedDecisionReason(rejectionReason, "rejection-reason");
+    const reason = normalizedDecisionReason(rejectionReason, "rejection-reason", 300);
     const applicationRef = doc(db, "applications", applicationId);
     const appointmentsSnapshot = await getDocs(query(
         collection(db, "appointments"),
         where("applicationId", "==", applicationId)
     ));
-    const appointmentRefs = appointmentsSnapshot.docs.map((snapshot) => snapshot.ref);
+    const appointmentRefs = [...new Map([
+        [`${applicationId}_visit`, doc(db, "appointments", `${applicationId}_visit`)],
+        ...appointmentsSnapshot.docs.map((snapshot) => [snapshot.id, snapshot.ref])
+    ]).values()];
 
     return runTransaction(db, async (transaction) => {
-        const [applicationSnapshot, ...appointmentSnapshots] = await Promise.all([
-            transaction.get(applicationRef),
-            ...appointmentRefs.map((reference) => transaction.get(reference))
-        ]);
+        const applicationSnapshot = await transaction.get(applicationRef);
         const application = requireDocument(applicationSnapshot, "application-missing", "This application no longer exists.");
+        const linkedAppointmentId = typeof application.activeAppointmentId === "string"
+            ? application.activeAppointmentId
+            : null;
+        const currentAppointmentRefs = [...new Map([
+            ...appointmentRefs.map((reference) => [reference.id, reference]),
+            ...(linkedAppointmentId
+                ? [[linkedAppointmentId, doc(db, "appointments", linkedAppointmentId)]]
+                : [])
+        ]).values()];
+        const appointmentSnapshots = await Promise.all(
+            currentAppointmentRefs.map((reference) => transaction.get(reference))
+        );
         const status = canonicalApplicationStatus(application.status);
         if (!WITHDRAWABLE_APPLICATION_STATUSES.has(status)) {
             throw workflowConflict(
@@ -510,11 +630,16 @@ export async function rejectApplicationAtomically(db, applicationId, adminId, re
                     : "This application can no longer be rejected because its status has changed."
             );
         }
+        requireStatusTransition("application", application.status, "rejected", canTransitionApplicationStatus);
 
-        const activeAppointment = appointmentSnapshots
+        const activeAppointments = appointmentSnapshots
             .filter((snapshot) => snapshot.exists())
             .map((snapshot) => ({ id: snapshot.id, ref: snapshot.ref, data: snapshot.data() }))
-            .find((appointment) => ACTIVE_APPOINTMENT_STATUSES.has(normalizedStatus(appointment.data.status)));
+            .filter((appointment) => ACTIVE_APPOINTMENT_STATUSES.has(normalizedStatus(appointment.data.status)));
+        if (activeAppointments.length > 1) {
+            throw workflowConflict("visit-inconsistent", "Multiple active Home Visits were found. Refresh and resolve the duplicate schedule before rejecting this application.");
+        }
+        const activeAppointment = activeAppointments[0] || null;
         const activeSlotId = appointmentSlotId(activeAppointment?.data);
         const slotRef = activeSlotId
             ? doc(db, "visitSlots", activeSlotId)
@@ -535,6 +660,7 @@ export async function rejectApplicationAtomically(db, applicationId, adminId, re
         if (activeAppointment) applicationUpdates.activeAppointmentId = activeAppointment.id;
         transaction.update(applicationRef, applicationUpdates);
         if (activeAppointment) {
+            requireStatusTransition("appointment", activeAppointment.data.status, "cancelled", canTransitionAppointmentStatus);
             const appointmentUpdates = {
                 status: "cancelled",
                 cancelledAt: serverTimestamp(),
@@ -566,15 +692,28 @@ export async function completeAdoptionAtomically(db, applicationId, adminId) {
         ]);
         const pet = requireDocument(petSnapshot, "pet-missing", "The linked pet no longer exists.");
         const application = requireDocument(applicationSnapshot, "application-missing", "The linked application no longer exists.");
+        const applicationAdopterId = application.userId || application.applicantId;
 
         if (normalizedStatus(adoption.status) !== "pending_handover") {
             throw workflowConflict("adoption-stale", "This adoption has already been completed or cancelled.");
         }
-        const handoverScheduledAt = adoption.handoverScheduledAt || adoption.handoverDate;
+        if (adoption.applicationId !== applicationId
+            || application.petId !== adoption.petId
+            || !applicationAdopterId
+            || applicationAdopterId !== adoption.adopterId) {
+            throw workflowConflict("adoption-relationship-stale", "The application, pet, and adopter links no longer match this adoption.");
+        }
+        if (!adoption.approvalDate?.toMillis) {
+            throw workflowConflict("adoption-record-incomplete", "The adoption record is missing its approved date. Refresh and review the record before completing handover.");
+        }
+        const handoverScheduledAt = adoption.handoverScheduledAt;
         if (normalizedStatus(adoption.handoverStatus) !== "scheduled") {
             throw workflowConflict("handover-unconfirmed", "The adopter must confirm the handover before completion.");
         }
-        if (!handoverScheduledAt || handoverScheduledAt.toMillis() > Date.now()) {
+        if (!adoption.handoverConfirmedAt?.toMillis) {
+            throw workflowConflict("handover-unconfirmed", "The adopter must confirm the handover before completion.");
+        }
+        if (!handoverScheduledAt?.toMillis || handoverScheduledAt.toMillis() > Date.now()) {
             throw workflowConflict("handover-not-reached", "The scheduled handover time has not been reached.");
         }
         if (normalizedStatus(application.status) !== "approved") {
@@ -583,6 +722,9 @@ export async function completeAdoptionAtomically(db, applicationId, adminId) {
         if (normalizedStatus(pet.status) !== "reserved" || pet.activeAdoptionId !== applicationId) {
             throw workflowConflict("pet-stale", "The pet is no longer reserved for this adoption.");
         }
+        requireStatusTransition("adoption", adoption.status, "completed", canTransitionAdoptionStatus);
+        requireStatusTransition("handover", adoption.handoverStatus, "completed", canTransitionHandoverStatus);
+        requireStatusTransition("pet", pet.status, "adopted", canTransitionPetStatus);
 
         transaction.update(adoptionRef, {
             status: "completed",
@@ -616,9 +758,16 @@ export async function cancelAdoptionAtomically(db, applicationId, adminId, cance
         ]);
         const pet = requireDocument(petSnapshot, "pet-missing", "The linked pet no longer exists.");
         const application = requireDocument(applicationSnapshot, "application-missing", "The linked application no longer exists.");
+        const applicationAdopterId = application.userId || application.applicantId;
 
         if (normalizedStatus(adoption.status) !== "pending_handover") {
             throw workflowConflict("adoption-stale", "This adoption has already been completed or cancelled.");
+        }
+        if (adoption.applicationId !== applicationId
+            || application.petId !== adoption.petId
+            || !applicationAdopterId
+            || applicationAdopterId !== adoption.adopterId) {
+            throw workflowConflict("adoption-relationship-stale", "The application, pet, and adopter links no longer match this adoption.");
         }
         if (normalizedStatus(application.status) !== "approved") {
             throw workflowConflict("application-stale", "The linked application is no longer approved.");
@@ -626,6 +775,9 @@ export async function cancelAdoptionAtomically(db, applicationId, adminId, cance
         if (normalizedStatus(pet.status) !== "reserved" || pet.activeAdoptionId !== applicationId) {
             throw workflowConflict("pet-stale", "The pet is no longer reserved for this adoption.");
         }
+        requireStatusTransition("adoption", adoption.status, "cancelled", canTransitionAdoptionStatus);
+        requireStatusTransition("application", application.status, "cancelled", canTransitionApplicationStatus);
+        requireStatusTransition("pet", pet.status, "available", canTransitionPetStatus);
 
         transaction.update(adoptionRef, {
             status: "cancelled",
@@ -682,9 +834,13 @@ export async function withdrawApplicationAtomically(db, applicationId, userId, w
                 "This application can no longer be withdrawn because its status has changed."
             );
         }
+        requireStatusTransition("application", application.status, "withdrawn", canTransitionApplicationStatus);
 
-        const shouldReadAppointment = Boolean(application.activeAppointmentId)
-            || ["home_visit_scheduled", "home_visit_completed"].includes(status);
+        // A completed legacy appointment may contain staff-only assessment fields and
+        // is intentionally not adopter-readable. Its trusted application status is
+        // sufficient for withdrawal because there is no active visit left to cancel.
+        const shouldReadAppointment = status !== "home_visit_completed"
+            && (Boolean(application.activeAppointmentId) || status === "home_visit_scheduled");
         const linkedAppointmentId = typeof application.activeAppointmentId === "string"
             && application.activeAppointmentId
             ? application.activeAppointmentId
@@ -704,11 +860,6 @@ export async function withdrawApplicationAtomically(db, applicationId, userId, w
         if (status === "home_visit_scheduled" && !activeAppointment) {
             throw workflowConflict("visit-inconsistent", "The scheduled Home Visit record is missing or no longer active.");
         }
-        if (status === "home_visit_completed"
-            && (!appointment || appointmentStatus !== "completed")) {
-            throw workflowConflict("visit-inconsistent", "The completed Home Visit record is missing or inconsistent.");
-        }
-
         transaction.update(applicationRef, {
             status: "withdrawn",
             withdrawnAt: serverTimestamp(),
@@ -717,6 +868,7 @@ export async function withdrawApplicationAtomically(db, applicationId, userId, w
         });
 
         if (activeAppointment) {
+            requireStatusTransition("appointment", appointment.status, "cancelled", canTransitionAppointmentStatus);
             const appointmentUpdates = {
                 status: "cancelled",
                 cancelledAt: serverTimestamp(),
@@ -922,6 +1074,9 @@ export async function proposeHomeVisitAtomically(db, applicationId, appointmentD
         const application = requireDocument(applicationSnapshot, "application-missing", "This application no longer exists.");
         const status = canonicalApplicationStatus(application.status);
         const existingAppointment = appointmentSnapshot.exists() ? appointmentSnapshot.data() : null;
+        if (existingAppointment && existingAppointment.applicationId !== applicationId) {
+            throw workflowConflict("appointment-stale", "The Home Visit link changed. Refresh before scheduling it.");
+        }
         const oldSlotId = appointmentSlotId(existingAppointment);
         const oldSlotRef = oldSlotId ? doc(db, "visitSlots", oldSlotId) : null;
         const slotRefs = [slotRef];
@@ -961,29 +1116,19 @@ export async function proposeHomeVisitAtomically(db, applicationId, appointmentD
             throw workflowConflict("outside-adopter-availability", "Choose a Home Visit time inside one of the adopter's current availability options.");
         }
         if (existingAppointment
-            && !["proposed", "reschedule_requested", "cancel_requested", "cancelled", "completed", "unable_to_complete"].includes(existingStatus)) {
-            throw workflowConflict("appointment-exists", "This application already has an active confirmed Home Visit.");
+            && !["reschedule_requested", "cancel_requested", "cancelled", "completed", "unable_to_complete"].includes(existingStatus)) {
+            throw workflowConflict("appointment-exists", "This Home Visit changed after the page loaded. Refresh before scheduling another time.");
         }
-        if (existingStatus === "completed" && normalizedStatus(existingAppointment.evaluationResult) === "suitable") {
-            throw workflowConflict("evaluation-complete", "A suitable Home Evaluation is already complete for this application.");
+        if (existingAppointment) {
+            requireStatusTransition("appointment", existingAppointment.status, "proposed", canTransitionAppointmentStatus);
         }
+        requireStatusTransition("application", application.status, "reviewing", canTransitionApplicationStatus);
         if (slotSnapshot.exists() && slotSnapshot.data().appointmentId !== appointmentId) {
             throw workflowConflict("slot-taken", "Another admin booked this time slot. Choose another time.");
         }
         if (oldSlotRef && oldSlotSnapshot?.exists() && oldSlotSnapshot.data().appointmentId !== appointmentId) {
             throw workflowConflict("slot-inconsistent", "The existing Home Visit no longer owns its expected schedule slot.");
         }
-
-        const priorEvaluation = existingAppointment?.evaluatedAt ? [{
-            evaluatedAt: existingAppointment.evaluatedAt,
-            evaluatedBy: existingAppointment.evaluatedBy || "",
-            evaluationResult: existingAppointment.evaluationResult || "",
-            evaluationNotes: existingAppointment.evaluationNotes || ""
-        }] : [];
-        const evaluationHistory = [
-            ...(Array.isArray(existingAppointment?.evaluationHistory) ? existingAppointment.evaluationHistory : []),
-            ...priorEvaluation
-        ].slice(-10);
 
         transaction.set(appointmentRef, {
             ...appointmentData,
@@ -1000,11 +1145,7 @@ export async function proposeHomeVisitAtomically(db, applicationId, appointmentD
             proposedBy: appointmentData.proposedBy || appointmentData.createdBy,
             confirmedAt: null,
             completedAt: null,
-            evaluationResult: null,
-            evaluationNotes: null,
-            evaluatedBy: null,
-            evaluatedAt: null,
-            evaluationHistory,
+            evaluationMessage: null,
             unableToCompleteReason: null,
             unableToCompleteAt: null,
             unableToCompleteBy: null,
@@ -1066,6 +1207,8 @@ export async function confirmHomeVisitScheduleAtomically(db, appointmentId, user
         if (!Number.isFinite(scheduledMillis) || scheduledMillis <= Date.now()) {
             throw workflowConflict("appointment-time-passed", "This proposed Home Visit time has passed. Request another schedule.");
         }
+        requireStatusTransition("appointment", appointment.status, "scheduled", canTransitionAppointmentStatus);
+        requireStatusTransition("application", application.status, "home_visit_scheduled", canTransitionApplicationStatus);
         transaction.update(appointmentRef, {
             status: "scheduled",
             confirmedAt: serverTimestamp(),
@@ -1108,6 +1251,8 @@ export async function requestHomeVisitChangeAtomically(db, appointmentId, userId
         if (!["proposed", "scheduled"].includes(canonicalAppointmentStatus(appointment.status))) {
             throw workflowConflict("appointment-stale", "This Home Visit can no longer be changed.");
         }
+        requireStatusTransition("appointment", appointment.status, `${type}_requested`, canTransitionAppointmentStatus);
+        requireStatusTransition("application", application.status, "reviewing", canTransitionApplicationStatus);
         transaction.update(appointmentRef, {
             status: `${type}_requested`,
             requestType: type,
@@ -1136,26 +1281,33 @@ export async function completeHomeEvaluationAtomically(db, appointmentId, adminI
     const requiredFields = [
         "addressVerified", "residenceTypeConfirmed", "householdAgreement", "petAllowed",
         "environmentSafe", "spaceAppropriate", "existingPetsConsidered",
-        "potentialSafetyHazards", "staffObservations", "evaluationNotes"
+        "potentialSafetyHazards", "staffObservations", "evaluationNotes", "adopterMessage"
     ];
     if (requiredFields.some((field) => evaluation?.[field] === undefined || evaluation?.[field] === null)) {
         throw workflowConflict("evaluation-incomplete", "Complete every Home Evaluation field before saving the result.");
     }
+    const adopterMessage = String(evaluation.adopterMessage || "").trim();
+    if (!adopterMessage || adopterMessage.length > 500) {
+        throw workflowConflict("evaluation-message-invalid", "Enter an adopter-visible message of 500 characters or fewer.");
+    }
     const appointmentRef = doc(db, "appointments", appointmentId);
+    const evaluationRef = doc(db, "homeEvaluations", appointmentId);
     return runTransaction(db, async (transaction) => {
         const appointmentSnapshot = await transaction.get(appointmentRef);
         const appointment = requireDocument(appointmentSnapshot, "appointment-missing", "This Home Visit no longer exists.");
         const applicationRef = doc(db, "applications", appointment.applicationId);
         const slotId = appointmentSlotId(appointment);
         const slotRef = slotId ? doc(db, "visitSlots", slotId) : null;
-        const [applicationSnapshot, slotSnapshot] = await Promise.all([
+        const [applicationSnapshot, slotSnapshot, existingEvaluationSnapshot] = await Promise.all([
             transaction.get(applicationRef),
-            slotRef ? transaction.get(slotRef) : Promise.resolve(null)
+            slotRef ? transaction.get(slotRef) : Promise.resolve(null),
+            transaction.get(evaluationRef)
         ]);
         const application = requireDocument(applicationSnapshot, "application-missing", "The linked application no longer exists.");
         const scheduledMillis = appointment.scheduledAt?.toMillis?.() ?? new Date(appointment.scheduledAt).getTime();
         if (canonicalAppointmentStatus(appointment.status) !== "scheduled"
-            || canonicalApplicationStatus(application.status) !== "home_visit_scheduled") {
+            || canonicalApplicationStatus(application.status) !== "home_visit_scheduled"
+            || application.activeAppointmentId !== appointmentId) {
             throw workflowConflict("appointment-stale", "Only a confirmed, scheduled Home Visit can be evaluated.");
         }
         if (!Number.isFinite(scheduledMillis) || Date.now() < scheduledMillis) {
@@ -1164,23 +1316,52 @@ export async function completeHomeEvaluationAtomically(db, appointmentId, adminI
         if (!slotSnapshot?.exists() || slotSnapshot.data().appointmentId !== appointmentId) {
             throw workflowConflict("slot-missing", "The Home Visit schedule lock is missing.");
         }
+        const nextApplicationStatus = result === "suitable" ? "home_visit_completed" : "reviewing";
+        requireStatusTransition("appointment", appointment.status, "completed", canTransitionAppointmentStatus);
+        requireStatusTransition("application", application.status, nextApplicationStatus, canTransitionApplicationStatus);
+        const existingEvaluation = existingEvaluationSnapshot.exists() ? existingEvaluationSnapshot.data() : null;
+        const priorEvaluation = existingEvaluation?.evaluatedAt ? [{
+            evaluatedAt: existingEvaluation.evaluatedAt,
+            evaluatedBy: existingEvaluation.evaluatedBy || "",
+            evaluationResult: existingEvaluation.evaluationResult || "",
+            evaluationNotes: existingEvaluation.evaluationNotes || ""
+        }] : [];
+        const evaluationHistory = [
+            ...(Array.isArray(existingEvaluation?.evaluationHistory) ? existingEvaluation.evaluationHistory : []),
+            ...priorEvaluation
+        ].slice(-10);
         transaction.update(appointmentRef, {
-            ...evaluation,
-            evaluationResult: result,
             status: "completed",
-            evaluatedBy: adminId,
-            evaluatedAt: serverTimestamp(),
+            evaluationMessage: adopterMessage,
             completedAt: serverTimestamp(),
             updatedAt: serverTimestamp()
         });
+        transaction.set(evaluationRef, {
+            applicationId: appointment.applicationId,
+            appointmentId,
+            addressVerified: evaluation.addressVerified,
+            residenceTypeConfirmed: evaluation.residenceTypeConfirmed,
+            householdAgreement: evaluation.householdAgreement,
+            petAllowed: evaluation.petAllowed,
+            environmentSafe: evaluation.environmentSafe,
+            spaceAppropriate: evaluation.spaceAppropriate,
+            existingPetsConsidered: evaluation.existingPetsConsidered,
+            potentialSafetyHazards: String(evaluation.potentialSafetyHazards).trim(),
+            staffObservations: String(evaluation.staffObservations).trim(),
+            evaluationNotes: String(evaluation.evaluationNotes).trim(),
+            evaluationResult: result,
+            evaluatedBy: adminId,
+            evaluatedAt: serverTimestamp(),
+            evaluationHistory
+        });
         transaction.update(applicationRef, {
-            status: result === "suitable" ? "home_visit_completed" : "reviewing",
+            status: nextApplicationStatus,
             visitCompletedAt: result === "suitable" ? serverTimestamp() : null,
             activeAppointmentId: appointmentId,
             updatedAt: serverTimestamp()
         });
         transaction.delete(slotRef);
-        return { ...appointment, evaluationResult: result };
+        return { ...appointment, evaluationResult: result, evaluationMessage: adopterMessage };
     });
 }
 
@@ -1208,7 +1389,16 @@ export async function closeHomeVisitAtomically(db, appointmentId, adminId, outco
             transaction.get(applicationRef),
             slotRef ? transaction.get(slotRef) : Promise.resolve(null)
         ]);
-        requireDocument(applicationSnapshot, "application-missing", "The linked application no longer exists.");
+        const application = requireDocument(applicationSnapshot, "application-missing", "The linked application no longer exists.");
+        const applicationStatus = canonicalApplicationStatus(application.status);
+        const expectedApplicationState = appointmentStatus === "scheduled"
+            ? applicationStatus === "home_visit_scheduled"
+            : ["reviewing", "home_visit_scheduled"].includes(applicationStatus);
+        if (application.activeAppointmentId !== appointmentId || !expectedApplicationState) {
+            throw workflowConflict("application-stale", "The linked application changed after the page loaded. Refresh before closing this Home Visit.");
+        }
+        requireStatusTransition("appointment", appointment.status, normalizedOutcome, canTransitionAppointmentStatus);
+        requireStatusTransition("application", application.status, "reviewing", canTransitionApplicationStatus);
         const ownsSlot = Boolean(slotSnapshot?.exists() && slotSnapshot.data().appointmentId === appointmentId);
         const updates = {
             status: normalizedOutcome,
@@ -1248,15 +1438,31 @@ export async function transitionVisitAtomically(db, appointmentId, nextStatus, o
 }
 
 export async function resolveVisitRequestAtomically(db, appointmentId, resolution) {
+    const requestType = resolution?.requestType;
+    const decision = resolution?.decision;
+    if (!["cancel", "reschedule"].includes(requestType) || !["approved", "rejected"].includes(decision)) {
+        throw workflowConflict("request-invalid", "Choose a valid response to the current visit request.");
+    }
+    if (decision === "approved" && requestType === "reschedule") {
+        const scheduledMillis = resolution.scheduledAt instanceof Date
+            ? resolution.scheduledAt.getTime()
+            : resolution.scheduledAt?.toMillis?.();
+        if (!Number.isFinite(scheduledMillis) || scheduledMillis <= Date.now()) {
+            throw workflowConflict("invalid-visit-time", "Choose a future date and time before approving the reschedule.");
+        }
+    }
     const appointmentRef = doc(db, "appointments", appointmentId);
     return runTransaction(db, async (transaction) => {
         const appointmentSnapshot = await transaction.get(appointmentRef);
         const appointment = requireDocument(appointmentSnapshot, "appointment-missing", "This visit no longer exists.");
-        const expectedStatus = `${resolution.requestType} requested`;
-        if (normalizedStatus(appointment.status) !== expectedStatus
-            || appointment.requestType !== resolution.requestType
+        const expectedStatus = `${requestType}_requested`;
+        if (canonicalAppointmentStatus(appointment.status) !== expectedStatus
+            || appointment.requestType !== requestType
             || appointment.requestStatus !== "pending") {
             throw workflowConflict("request-stale", "This visit request has already been resolved or changed.");
+        }
+        if (!appointment.applicationId) {
+            throw workflowConflict("visit-inconsistent", "This visit is no longer linked to an application.");
         }
 
         const applicationRef = doc(db, "applications", appointment.applicationId);
@@ -1274,10 +1480,16 @@ export async function resolveVisitRequestAtomically(db, appointmentId, resolutio
         const oldSlotSnapshot = oldSlotRef ? snapshotByPath.get(oldSlotRef.path) : null;
         const newSlotSnapshot = newSlotRef ? snapshotByPath.get(newSlotRef.path) : null;
 
-        if (normalizedStatus(application.status) !== "visit scheduled") {
-            throw workflowConflict("application-stale", "The linked application is no longer in the scheduled-visit state.");
+        const applicationAdopterId = application.userId || application.applicantId;
+        if (canonicalApplicationStatus(application.status) !== "home_visit_scheduled"
+            || application.activeAppointmentId !== appointmentId
+            || application.petId !== appointment.petId
+            || applicationAdopterId !== (appointment.userId || appointment.applicantId)) {
+            throw workflowConflict("application-stale", "The linked application or active visit changed. Refresh before resolving this request.");
         }
-        if (oldSlotRef && (!oldSlotSnapshot?.exists() || oldSlotSnapshot.data().appointmentId !== appointmentId)) {
+        if (oldSlotRef && (!oldSlotSnapshot?.exists()
+            || oldSlotSnapshot.data().appointmentId !== appointmentId
+            || oldSlotSnapshot.data().applicationId !== appointment.applicationId)) {
             throw workflowConflict("slot-missing", "The visit's current schedule lock is missing.");
         }
         if (resolution.scheduledAt
@@ -1291,7 +1503,9 @@ export async function resolveVisitRequestAtomically(db, appointmentId, resolutio
             requestResolvedAt: serverTimestamp(),
             updatedAt: serverTimestamp()
         };
-        if (resolution.decision === "approved" && resolution.requestType === "cancel") {
+        if (decision === "approved" && requestType === "cancel") {
+            requireStatusTransition("appointment", appointment.status, "cancelled", canTransitionAppointmentStatus);
+            requireStatusTransition("application", application.status, "reviewing", canTransitionApplicationStatus);
             updates.status = "cancelled";
             transaction.update(applicationRef, {
                 status: "reviewing",
@@ -1300,7 +1514,8 @@ export async function resolveVisitRequestAtomically(db, appointmentId, resolutio
                 updatedAt: serverTimestamp()
             });
             if (oldSlotRef) transaction.delete(oldSlotRef);
-        } else if (resolution.decision === "approved" && resolution.requestType === "reschedule") {
+        } else if (decision === "approved" && requestType === "reschedule") {
+            requireStatusTransition("appointment", appointment.status, "scheduled", canTransitionAppointmentStatus);
             updates.status = "scheduled";
             updates.scheduledAt = resolution.scheduledAt;
             updates.scheduleText = resolution.scheduleText;
@@ -1318,6 +1533,12 @@ export async function resolveVisitRequestAtomically(db, appointmentId, resolutio
                 transaction.update(newSlotRef, { updatedAt: serverTimestamp() });
             }
         } else {
+            const scheduledMillis = appointment.scheduledAt?.toMillis?.() ?? new Date(appointment.scheduledAt).getTime();
+            if (!oldSlotRef || !oldSlotSnapshot?.exists()
+                || !Number.isFinite(scheduledMillis) || scheduledMillis <= Date.now()) {
+                throw workflowConflict("visit-time-stale", "The original visit time has passed. Refresh and choose a new schedule instead.");
+            }
+            requireStatusTransition("appointment", appointment.status, "scheduled", canTransitionAppointmentStatus);
             updates.status = "scheduled";
             transaction.update(applicationRef, {
                 activeAppointmentId: appointmentId,

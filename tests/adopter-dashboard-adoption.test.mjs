@@ -41,9 +41,12 @@ test("adopter dashboard presents every existing adoption lifecycle state", async
 test("adoption presentation preserves existing dashboard loaders and uses scoped workflow helpers", async () => {
     const dashboard = await readFile(new URL("../user/dashboard.html", import.meta.url), "utf8");
 
-    for (const collectionName of ["applications", "savedPets", "appointments", "notifications"]) {
+    for (const collectionName of ["applications", "savedPets", "notifications"]) {
         assert.match(dashboard, new RegExp(`getCollectionDocs\\("${collectionName}", user\\.uid\\)`));
     }
+    assert.match(dashboard, /applicationsPromise\.then\(getAppointmentDocsForApplications\)/);
+    assert.match(dashboard, /getDoc\(doc\(db, "appointments", appointmentId\)\)/);
+    assert.doesNotMatch(dashboard, /getCollectionDocs\("appointments"/);
     assert.match(dashboard, /getRecommendedPets\(\)/);
     assert.match(dashboard, /escapeHtml\(title\)/);
     assert.match(dashboard, /escapeHtml\(message\)/);

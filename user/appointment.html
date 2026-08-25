@@ -89,17 +89,17 @@
         import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js";
         import {
             getFirestore,
-            addDoc,
             collection,
             doc,
+            getDoc,
             getDocs,
             query,
-            serverTimestamp,
             where
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { firebaseConfig } from "../firebase-config.js";
         import { confirmHomeVisitScheduleAtomically, isWorkflowConflict, requestHomeVisitChangeAtomically } from "../admin/firestore-workflows.mjs";
         import { showFeedbackMessage } from "./feedback-dialog.mjs";
+        import { createWorkflowNotification } from "./workflow-notifications.mjs";
 
 
         const app = initializeApp(firebaseConfig);
@@ -299,9 +299,16 @@
                         </div>
 
                         <div class="mt-5">
-                            <h3 class="font-semibold text-gray-900 mb-1">Notes</h3>
-                            <p class="text-sm text-gray-600 whitespace-pre-wrap">${escapeHtml(visit.note || "No Home Visit notes have been added yet.")}</p>
+                            <h3 class="font-semibold text-gray-900 mb-1">Preparation message from HALAS</h3>
+                            <p class="text-sm text-gray-600 whitespace-pre-wrap">${escapeHtml(visit.note || "No preparation message has been added.")}</p>
                         </div>
+
+                        ${visit.evaluationMessage ? `
+                            <div class="mt-5 rounded-lg border border-blue-100 bg-blue-50 p-4">
+                                <h3 class="font-semibold text-blue-900 mb-1">Home Evaluation message from HALAS</h3>
+                                <p class="text-sm text-blue-800 whitespace-pre-wrap">${escapeHtml(visit.evaluationMessage)}</p>
+                            </div>
+                        ` : ""}
 
                         ${visit.requestNote ? `
                             <div class="mt-5 rounded-lg bg-amber-50 border border-amber-100 p-4">
@@ -338,15 +345,28 @@
         }
 
         async function loadAppointments(user) {
-            const snapshot = await getDocs(query(
-                collection(db, "appointments"),
+            const applicationSnapshot = await getDocs(query(
+                collection(db, "applications"),
                 where("userId", "==", user.uid)
             ));
+            const appointmentIds = [...new Set(applicationSnapshot.docs
+                .map((applicationDoc) => applicationDoc.data().activeAppointmentId)
+                .filter((appointmentId) => typeof appointmentId === "string" && appointmentId))];
+            const appointmentReads = await Promise.all(appointmentIds.map(async (appointmentId) => {
+                try {
+                    const appointmentSnapshot = await getDoc(doc(db, "appointments", appointmentId));
+                    return appointmentSnapshot.exists()
+                        ? { id: appointmentSnapshot.id, ...appointmentSnapshot.data() }
+                        : null;
+                } catch (error) {
+                    console.warn(`Could not load Home Visit ${appointmentId}:`, error);
+                    return null;
+                }
+            }));
 
-            const appointments = snapshot.docs.map((docSnap) => ({
-                id: docSnap.id,
-                ...docSnap.data()
-            })).sort((a, b) => timestampMillis(a.scheduledAt || a.date) - timestampMillis(b.scheduledAt || b.date));
+            const appointments = appointmentReads.filter(Boolean).sort(
+                (a, b) => timestampMillis(a.scheduledAt || a.date) - timestampMillis(b.scheduledAt || b.date)
+            );
 
             userAppointments = appointments;
             renderAppointments(appointments);
@@ -361,7 +381,7 @@
             try {
                 await confirmHomeVisitScheduleAtomically(db, visitId, currentUser.uid);
                 try {
-                    await addDoc(collection(db, "notifications"), {
+                    await createWorkflowNotification(db, `home-visit-confirmed:${visitId}:${timestampMillis(visit.scheduledAt)}`, {
                         userId: currentUser.uid,
                         audience: "admin",
                         title: "Home Visit Schedule Confirmed",
@@ -370,9 +390,7 @@
                         status: "unread",
                         appointmentId: visitId,
                         applicationId: visit.applicationId || "",
-                        petId: visit.petId || "",
-                        createdAt: serverTimestamp(),
-                        updatedAt: serverTimestamp()
+                        petId: visit.petId || ""
                     });
                 } catch (notificationError) {
                     console.warn("Admin notification failed after Home Visit confirmation.", notificationError);
@@ -418,7 +436,7 @@
                 );
 
                 try {
-                    await addDoc(collection(db, "notifications"), {
+                    await createWorkflowNotification(db, `home-visit-change-requested:${visitId}:${type}:${timestampMillis(visit.scheduledAt)}`, {
                         userId: currentUser.uid,
                         audience: "admin",
                         title: type === "reschedule" ? "Home Visit Reschedule Requested" : "Home Visit Cancellation Requested",
@@ -427,9 +445,7 @@
                         status: "unread",
                         appointmentId: visitId,
                         applicationId: visit.applicationId || "",
-                        petId: visit.petId || "",
-                        createdAt: serverTimestamp(),
-                        updatedAt: serverTimestamp()
+                        petId: visit.petId || ""
                     });
                 } catch (notificationError) {
                     console.warn("Admin notification failed after the Home Visit request was saved.", notificationError);

@@ -48,7 +48,7 @@
 
             <form id="evaluationForm" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
                 <h2 class="text-2xl font-bold">Structured Home Evaluation</h2>
-                <p class="mt-1 text-sm text-gray-500">Every field is required. This form supports staff judgment; it does not automatically score an adopter.</p>
+                <p class="mt-1 text-sm text-gray-500">Every field is required. Assessment fields are staff-only and are never shown to the adopter.</p>
                 <div class="mt-6 grid gap-5 md:grid-cols-2">
                     <label class="text-sm font-semibold text-gray-700">Address verified<select id="addressVerified" required class="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3"><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select></label>
                     <label class="text-sm font-semibold text-gray-700">Residence type confirmed<input id="residenceTypeConfirmed" required maxlength="120" class="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3" placeholder="House, apartment, condominium..."></label>
@@ -58,9 +58,10 @@
                     <label class="text-sm font-semibold text-gray-700">Space appropriate for selected pet<select id="spaceAppropriate" required class="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3"><option value="">Select</option><option value="suitable">Suitable</option><option value="concern">Concern</option></select></label>
                     <label class="text-sm font-semibold text-gray-700">Existing pets considered<select id="existingPetsConsidered" required class="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3"><option value="">Select</option><option value="no_issue">No issue</option><option value="follow_up_required">Follow-up required</option></select></label>
                     <label class="text-sm font-semibold text-gray-700">Overall evaluation result<select id="evaluationResult" required class="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3"><option value="">Select</option><option value="suitable">Suitable</option><option value="follow_up">Needs Follow-up</option><option value="unsuitable">Unsuitable</option></select></label>
-                    <label class="text-sm font-semibold text-gray-700 md:col-span-2">Potential safety hazards<textarea id="potentialSafetyHazards" required maxlength="1000" rows="3" class="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3" placeholder="Enter None, or describe observed hazards."></textarea></label>
-                    <label class="text-sm font-semibold text-gray-700 md:col-span-2">Staff observations<textarea id="staffObservations" required maxlength="2000" rows="4" class="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3"></textarea></label>
-                    <label class="text-sm font-semibold text-gray-700 md:col-span-2">Evaluation / follow-up notes<textarea id="evaluationNotes" required maxlength="2000" rows="4" class="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3" placeholder="Explain the result and any next steps in respectful, factual language."></textarea></label>
+                    <label class="text-sm font-semibold text-gray-700 md:col-span-2">Potential safety hazards <span class="font-normal text-gray-500">(staff only)</span><textarea id="potentialSafetyHazards" required maxlength="1000" rows="3" class="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3" placeholder="Enter None, or describe observed hazards."></textarea></label>
+                    <label class="text-sm font-semibold text-gray-700 md:col-span-2">Staff observations <span class="font-normal text-gray-500">(staff only)</span><textarea id="staffObservations" required maxlength="2000" rows="4" class="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3"></textarea></label>
+                    <label class="text-sm font-semibold text-gray-700 md:col-span-2">Internal evaluation / follow-up notes <span class="font-normal text-gray-500">(staff only)</span><textarea id="evaluationNotes" required maxlength="2000" rows="4" class="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3" placeholder="Record internal assessment details and staff follow-up."></textarea></label>
+                    <label class="text-sm font-semibold text-blue-900 md:col-span-2">Message to adopter <span class="font-normal text-blue-700">(visible in their Home Visit record and notification)</span><textarea id="adopterMessage" required maxlength="500" rows="3" class="mt-1 w-full rounded-xl border border-blue-300 bg-blue-50 px-4 py-3" placeholder="Share only the outcome and appropriate next steps. Do not include internal assessment notes."></textarea></label>
                 </div>
                 <button id="saveEvaluationBtn" type="submit" class="mt-6 w-full rounded-xl bg-green-600 px-6 py-3 font-semibold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50">Complete Home Evaluation</button>
             </form>
@@ -68,7 +69,7 @@
             <section id="outcomeSection" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
                 <h2 class="text-xl font-bold">Home Visit Could Not Proceed</h2>
                 <p class="mt-1 text-sm text-gray-500">These actions keep the adoption application active so another schedule may be proposed.</p>
-                <label for="outcomeReason" class="mt-4 block text-sm font-semibold text-gray-700">Required reason</label>
+                <label for="outcomeReason" class="mt-4 block text-sm font-semibold text-gray-700">Adopter-visible reason</label>
                 <textarea id="outcomeReason" maxlength="500" rows="3" class="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3" placeholder="Applicant unavailable, inaccessible address, shelter staff emergency..."></textarea>
                 <div class="mt-4 flex flex-col gap-3 sm:flex-row">
                     <button id="unableBtn" type="button" class="rounded-xl border border-amber-300 px-5 py-3 font-semibold text-amber-800 hover:bg-amber-50">Record Unable to Complete</button>
@@ -91,11 +92,12 @@
 
     <script type="module">
         import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js";
-        import { addDoc, collection, doc, getDoc, getFirestore, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
+        import { doc, getDoc, getFirestore } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js";
         import { firebaseConfig } from "../firebase-config.js";
         import { closeHomeVisitAtomically, completeHomeEvaluationAtomically, isWorkflowConflict } from "./firestore-workflows.mjs";
         import { showFeedbackMessage } from "../user/feedback-dialog.mjs";
+        import { createWorkflowNotification } from "../user/workflow-notifications.mjs";
 
         const firebaseApp = initializeApp(firebaseConfig);
         const auth = getAuth(firebaseApp);
@@ -143,18 +145,27 @@
             outcomeConfirmModal.classList.add("flex");
             return new Promise((resolve) => { outcomeConfirmResolver = resolve; });
         }
+        function confirmEvaluation(result) {
+            const resultLabel = String(result?.evaluationResult || "completed").replaceAll("_", " ");
+            outcomeConfirmTitle.textContent = "Complete Home Evaluation?";
+            outcomeConfirmText.textContent = `Save this Home Evaluation as ${resultLabel}? This will complete the Home Visit and make the assessment read-only.`;
+            outcomeConfirmAction.textContent = "Complete Evaluation";
+            outcomeConfirmAction.className = "rounded-xl bg-green-600 px-5 py-3 font-medium text-white hover:bg-green-700";
+            outcomeConfirmModal.classList.remove("hidden");
+            outcomeConfirmModal.classList.add("flex");
+            return new Promise((resolve) => { outcomeConfirmResolver = resolve; });
+        }
         function closeOutcomeConfirm(value) {
             outcomeConfirmModal.classList.add("hidden");
             outcomeConfirmModal.classList.remove("flex");
             if (outcomeConfirmResolver) { outcomeConfirmResolver(value); outcomeConfirmResolver = null; }
         }
-        async function notifyAdopter(title, message) {
+        async function notifyAdopter(eventKey, title, message) {
             try {
-                await addDoc(collection(db, "notifications"), {
+                await createWorkflowNotification(db, eventKey, {
                     userId: appointment.userId || appointment.applicantId,
                     title, message, type: "appointment", status: "unread", appointmentId,
                     applicationId: appointment.applicationId || "", petId: appointment.petId || "",
-                    createdAt: serverTimestamp(), updatedAt: serverTimestamp()
                 });
             } catch (error) { console.warn("Home Visit notification failed after the workflow was saved.", error); }
         }
@@ -194,22 +205,26 @@
                 potentialSafetyHazards: value("potentialSafetyHazards"),
                 staffObservations: value("staffObservations"),
                 evaluationNotes: value("evaluationNotes"),
+                adopterMessage: value("adopterMessage"),
                 evaluationResult: value("evaluationResult")
             };
         }
         evaluationForm.addEventListener("submit", async (event) => {
             event.preventDefault();
             if (busy || !evaluationForm.reportValidity()) return;
+            const result = evaluationPayload();
             setBusy(true);
+            if (!await confirmEvaluation(result)) {
+                setBusy(false);
+                return;
+            }
             try {
-                const result = evaluationPayload();
                 await completeHomeEvaluationAtomically(db, appointmentId, currentAdmin.uid, result);
-                const messages = {
-                    suitable: "Your Home Visit was completed and marked suitable. HALAS will now make the final application decision.",
-                    follow_up: "Your Home Visit was completed. HALAS recorded follow-up items and will contact you about the next step.",
-                    unsuitable: "Your Home Visit was completed. The evaluation requires shelter review before a final application decision."
-                };
-                await notifyAdopter(result.evaluationResult === "follow_up" ? "Home Evaluation Follow-up Required" : "Home Visit Completed", messages[result.evaluationResult]);
+                await notifyAdopter(
+                    `home-evaluation-completed:${appointmentId}:${toDate(appointment.scheduledAt).getTime()}:${result.evaluationResult}`,
+                    result.evaluationResult === "follow_up" ? "Home Evaluation Follow-up Required" : "Home Visit Completed",
+                    result.adopterMessage
+                );
                 showFeedbackMessage("The Home Evaluation was saved with its audit record.", {
                     title: "Home Evaluation Completed",
                     tone: "green"
@@ -234,7 +249,11 @@
             setBusy(true);
             try {
                 await closeHomeVisitAtomically(db, appointmentId, currentAdmin.uid, outcome, reason);
-                await notifyAdopter(outcome === "cancelled" ? "Home Visit Cancelled" : "Home Visit Could Not Be Completed", `The Home Visit for ${appointment.petName || "your selected pet"} was ${outcome === "cancelled" ? "cancelled" : "not completed"}. HALAS may propose another schedule. Reason: ${reason}`);
+                await notifyAdopter(
+                    `home-visit-closed:${appointmentId}:${toDate(appointment.scheduledAt).getTime()}:${outcome}`,
+                    outcome === "cancelled" ? "Home Visit Cancelled" : "Home Visit Could Not Be Completed",
+                    `The Home Visit for ${appointment.petName || "your selected pet"} was ${outcome === "cancelled" ? "cancelled" : "not completed"}. HALAS may propose another schedule. Reason: ${reason}`
+                );
                 window.location.replace(`application-details.html?id=${encodeURIComponent(appointment.applicationId)}`);
             } catch (error) {
                 showFeedbackMessage(isWorkflowConflict(error) ? error.message : "Unable to update this Home Visit.");
@@ -243,6 +262,16 @@
         }
         unableBtn.addEventListener("click", () => recordOutcome("unable_to_complete"));
         cancelBtn.addEventListener("click", () => recordOutcome("cancelled"));
+        document.getElementById("evaluationResult").addEventListener("change", (event) => {
+            const adopterMessage = document.getElementById("adopterMessage");
+            if (adopterMessage.value.trim()) return;
+            const defaults = {
+                suitable: "Your Home Visit is complete. HALAS will now make the final application decision.",
+                follow_up: "Your Home Visit is complete. HALAS will contact you about the next step.",
+                unsuitable: "Your Home Visit is complete. HALAS will review the assessment before making the final application decision."
+            };
+            adopterMessage.value = defaults[event.target.value] || "";
+        });
         outcomeConfirmBack.addEventListener("click", () => closeOutcomeConfirm(false));
         outcomeConfirmAction.addEventListener("click", () => closeOutcomeConfirm(true));
         outcomeConfirmModal.addEventListener("click", (event) => { if (event.target === outcomeConfirmModal) closeOutcomeConfirm(false); });

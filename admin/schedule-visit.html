@@ -205,6 +205,7 @@
         import { firebaseConfig } from "../firebase-config.js";
         import { createLabeledValue, createTextElement, escapeHtml } from "./safe-dom.mjs";
         import { isWorkflowConflict, proposeHomeVisitAtomically } from "./firestore-workflows.mjs";
+        import { createWorkflowNotification } from "../user/workflow-notifications.mjs";
 
 
         const app = initializeApp(firebaseConfig);
@@ -1119,34 +1120,32 @@
                     proposedBy: currentAdmin.uid
                 });
 
-                if (result.created || result.updated) {
-                    try {
-                        await addDoc(collection(db, "notifications"), {
-                            userId,
-                            title: "Home Visit Schedule Proposed",
-                            message: `HALAS proposed a Home Visit for ${petName} on ${scheduleText}. Confirm it or request another time from Home Visits.`,
-                            type: "appointment",
-                            status: "unread",
-                            appointmentId: result.appointmentId,
-                            applicationId: appRecord.id,
-                            petId: appRecord.petId || "",
-                            createdAt: serverTimestamp(),
-                            updatedAt: serverTimestamp()
-                        });
+                try {
+                    const notification = await createWorkflowNotification(db, `home-visit-proposed:${result.appointmentId}:${scheduledAt.getTime()}`, {
+                        userId,
+                        title: "Home Visit Schedule Proposed",
+                        message: `HALAS proposed a Home Visit for ${petName} on ${scheduleText}. Confirm it or request another time from Home Visits.`,
+                        type: "appointment",
+                        status: "unread",
+                        appointmentId: result.appointmentId,
+                        applicationId: appRecord.id,
+                        petId: appRecord.petId || ""
+                    });
+                    if (notification.created) {
                         await queueEmail(
                             getApplicantEmail(appRecord),
                             "Home Visit Schedule Proposed",
                             `<p>HALAS proposed a Home Visit for <strong>${escapeHtml(petName)}</strong> on <strong>${escapeHtml(scheduleText)}</strong>. Sign in to confirm or request another time.</p>`
                         );
-                    } catch (notificationError) {
-                        console.warn("Home Visit notification failed after proposal committed.", notificationError);
-                        showMessage(
-                            "Home Visit Proposed",
-                            "The proposal was saved, but its notification could not be sent.",
-                            { type: "warning", dashboardLink: true, redirectTo: "dashboard.html" }
-                        );
-                        return;
                     }
+                } catch (notificationError) {
+                    console.warn("Home Visit notification failed after proposal committed.", notificationError);
+                    showMessage(
+                        "Home Visit Proposed",
+                        "The proposal was saved, but its notification could not be sent.",
+                        { type: "warning", dashboardLink: true, redirectTo: "dashboard.html" }
+                    );
+                    return;
                 }
 
                 showMessage(

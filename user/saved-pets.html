@@ -183,7 +183,7 @@
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { auth, db } from "../firebase-app.js";
         import { isPetAvailableForApplication } from "../admin/firestore-workflows.mjs";
-        import { applicationCtaState } from "./application-cta.mjs";
+        import { applicationCtaState, petApplicationUnavailableMessage } from "./application-cta.mjs";
         import { showFeedbackMessage } from "./feedback-dialog.mjs";
 
         const logoutBtn = document.getElementById("logoutBtn");
@@ -425,6 +425,7 @@
                 const existingApplication = applicationsByPetId.get(String(petId || ""));
                 const canApply = pet.availabilityVerified === true && isPetAvailableForApplication(pet);
                 const ctaState = applicationCtaState(existingApplication, canApply);
+                const unavailableMessage = petApplicationUnavailableMessage(pet.currentPetMissing || pet.availabilityLoadFailed ? status : pet);
                 const applicationAction = ctaState === "historical"
                     ? `<div>
                         <p class="mb-2 text-sm font-semibold text-gray-700">Previous Application</p>
@@ -438,9 +439,12 @@
                         ? `<a href="apply.html?petId=${encodedPetId}" class="inline-flex items-center justify-center px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl transition-colors">
                         Apply for Adoption
                       </a>`
-                        : `<span class="inline-flex items-center justify-center px-6 py-3 bg-gray-200 text-gray-600 font-medium rounded-xl cursor-not-allowed" aria-disabled="true">
-                            ${escapeHtml(normalizeStatus(status) === "reserved" ? "Reserved" : normalizeStatus(status) === "adopted" ? "Adopted" : "Not Available")}
-                          </span>`;
+                        : `<div class="max-w-md">
+                            <span class="inline-flex items-center justify-center px-6 py-3 bg-gray-200 text-gray-600 font-medium rounded-xl cursor-not-allowed" aria-disabled="true">
+                                ${escapeHtml(normalizeStatus(status) === "reserved" ? "Reserved" : normalizeStatus(status) === "adopted" ? "Adopted" : "Not Available")}
+                            </span>
+                            <p class="mt-2 text-sm text-gray-600">${escapeHtml(unavailableMessage)}</p>
+                          </div>`;
                 const imageBlock = imageUrl
                     ? `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(name)} photo" class="w-full h-full object-cover">`
                     : `<i data-lucide="heart" class="w-20 h-20 text-blue-200"></i>`;

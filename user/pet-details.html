@@ -190,7 +190,7 @@
     import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
     import { auth, db } from "../firebase-app.js";
     import { isPetAvailableForApplication } from "../admin/firestore-workflows.mjs";
-    import { applicationCtaState } from "./application-cta.mjs";
+    import { applicationCtaState, petApplicationUnavailableMessage } from "./application-cta.mjs";
 
     const params = new URLSearchParams(window.location.search);
     const petId = params.get("id");
@@ -394,7 +394,7 @@
         applyBtn.removeAttribute("href");
         applyBtn.textContent = "Currently Not Available";
         applyBtn.className = "block w-full text-center px-4 py-2.5 bg-gray-300 text-gray-600 font-medium rounded-xl shadow-sm text-sm mb-3 cursor-not-allowed";
-        message.textContent = "This pet is not currently open for new adoption applications.";
+        message.textContent = petApplicationUnavailableMessage(pet);
       }
     }
 

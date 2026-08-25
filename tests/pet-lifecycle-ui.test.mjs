@@ -92,7 +92,7 @@ test("public pet listings include adopter-safe care details and exclude previous
     assert.doesNotMatch(adopterDetails, /previousOwnerInfo|previousOwnerInformation|Previous Owner \/ Background/);
     assert.match(addPet, /previousOwnerInformation: nullableValue\("previousOwnerInfo"\)/);
     assert.match(petDetails, /previousOwnerInformation: nullableValue\("previousOwnerInfo"\)/);
-    assert.match(petDetails, /batch\.set\(doc\(db, "pets", petId\), publicListing\)/);
+    assert.match(petDetails, /updatePetProfileAtomically\(db, petId, privateProfile, publicListing, currentAdmin\.uid\)/);
     assert.match(dashboard, /batch\.set\(doc\(db, "pets", profileId\), payload\)/);
     assert.match(adopterDetails, /"5": "Ideal"/);
     assert.match(adopterDetails, /`\$\{score\}\/9 — \$\{labels\[score\]\}`/);

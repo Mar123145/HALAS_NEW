@@ -116,7 +116,11 @@ test("reschedule preserves the approved reservation and returns to admin proposa
     assert.match(adminPage, /Handover Reschedule Requested/);
     assert.match(adminPage, /Adopter replacement availability/);
     assert.match(adminPage, /Propose Another Handover/);
-    assert.match(workflows, /\["not_scheduled", "proposed", "reschedule_requested"\]/);
+    assert.match(workflows, /\["not_scheduled", "reschedule_requested"\]/);
+    assert.doesNotMatch(
+        workflows.match(/export async function scheduleHandoverAtomically[\s\S]*?\n\}/)?.[0] || "",
+        /\["not_scheduled", "proposed", "reschedule_requested"\]/
+    );
 });
 
 test("handover details remain visible in adoption history", async () => {
@@ -136,11 +140,29 @@ test("completion requires a confirmed scheduled handover at trusted time", async
         source("firestore.rules")
     ]);
     assert.match(workflows, /normalizedStatus\(adoption\.handoverStatus\) !== "scheduled"/);
+    assert.match(workflows, /!adoption\.handoverConfirmedAt\?\.toMillis/);
     assert.match(workflows, /handoverScheduledAt\.toMillis\(\) > Date\.now\(\)/);
     assert.match(workflows, /handoverStatus:\s*"completed"/);
     assert.match(workflows, /handoverCompletedAt:\s*serverTimestamp\(\)/);
+    assert.match(rules, /resource\.data\.handoverConfirmedAt is timestamp/);
     assert.match(rules, /resource\.data\.handoverScheduledAt <= request\.time/);
     assert.match(rules, /request\.resource\.data\.handoverCompletedAt == request\.time/);
+});
+
+test("completion validates the application, pet, adoption, and adopter relationship in one transaction", async () => {
+    const [workflows, rules] = await Promise.all([
+        source("admin/firestore-workflows.mjs"),
+        source("firestore.rules")
+    ]);
+    assert.match(workflows, /return runTransaction\(db, async \(transaction\) => \{/);
+    assert.match(workflows, /adoption\.applicationId !== applicationId/);
+    assert.match(workflows, /application\.petId !== adoption\.petId/);
+    assert.match(workflows, /applicationAdopterId !== adoption\.adopterId/);
+    assert.match(workflows, /transaction\.update\(adoptionRef,[\s\S]*transaction\.update\(petRef,/);
+    assert.match(rules, /resource\.data\.applicationId == adoptionId/);
+    assert.match(rules, /application\.data\.petId == resource\.data\.petId/);
+    assert.match(rules, /application\.data\.userId == resource\.data\.adopterId/);
+    assert.match(rules, /pet\.data\.activeAdoptionId == adoptionId/);
 });
 
 test("Rules expose only owned confirmation/reschedule and retain admin completion/cancellation", async () => {
@@ -151,5 +173,5 @@ test("Rules expose only owned confirmation/reschedule and retain admin completio
     assert.match(rules, /validAdopterHandoverConfirmation\(\)/);
     assert.match(rules, /validAdopterHandoverReschedule\(\)/);
     assert.match(rules, /isAdmin\(\)[\s\S]{0,200}validAdoptionCompletion/);
-    assert.match(rules, /validAdoptionCancellation\(\)/);
+    assert.match(rules, /validAdoptionCancellation\(adoptionId\)/);
 });

@@ -7,7 +7,7 @@ test("Admin Overview summarizes pending handovers from the existing adoptions da
 
     assert.match(dashboard, /id="pendingHandoversCount"/);
     assert.match(dashboard, /id="pendingHandoversList"/);
-    assert.match(dashboard, /normalizeStatus\(adoption\.status\) === "pending_handover"/);
+    assert.match(dashboard, /\.filter\(isPendingHandoverRecord\)/);
     assert.match(dashboard, /pendingHandoversCount\.textContent = pendingHandovers\.length/);
     assert.match(dashboard, /renderPendingHandovers\(\)/);
 });

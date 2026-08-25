@@ -275,7 +275,6 @@
             where,
             limit,
             getDocs,
-            addDoc,
             serverTimestamp,
             writeBatch
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
@@ -283,6 +282,7 @@
         import { calculateProfileCompletion } from "./profile-completion.mjs";
         import { showFeedbackMessage } from "./feedback-dialog.mjs";
         import { confirmHandoverAtomically, isWorkflowConflict, requestHandoverRescheduleAtomically } from "../admin/firestore-workflows.mjs";
+        import { createWorkflowNotification } from "./workflow-notifications.mjs";
 
 
         const app = initializeApp(firebaseConfig);
@@ -764,6 +764,24 @@
             lucide.createIcons();
         }
 
+        async function getAppointmentDocsForApplications(applications) {
+            const appointmentIds = [...new Set(applications
+                .map((application) => application.activeAppointmentId)
+                .filter((appointmentId) => typeof appointmentId === "string" && appointmentId))];
+            const appointmentReads = await Promise.all(appointmentIds.map(async (appointmentId) => {
+                try {
+                    const appointmentSnapshot = await getDoc(doc(db, "appointments", appointmentId));
+                    return appointmentSnapshot.exists()
+                        ? { id: appointmentSnapshot.id, ...appointmentSnapshot.data() }
+                        : null;
+                } catch (error) {
+                    console.warn(`Could not load Home Visit ${appointmentId}:`, error);
+                    return null;
+                }
+            }));
+            return appointmentReads.filter(Boolean);
+        }
+
         function isAdopterVisibleNotification(notification) {
             return String(notification.audience || "adopter").trim().toLowerCase() !== "admin";
         }
@@ -828,6 +846,7 @@
                 message = completedDate
                     ? `The adoption was completed on ${completedDate}.`
                     : "The shelter has confirmed that this adoption is complete.";
+                actions = `<a href="adoption-history.html" class="mt-4 inline-flex rounded-xl border border-green-200 px-4 py-2.5 font-semibold text-green-700">View Adoption Record</a>`;
             } else if (status === "cancelled") {
                 icon = "circle-x";
                 iconClass = "bg-red-50 text-red-600";
@@ -951,9 +970,9 @@
             handoverRescheduleModal.classList.remove("hidden");
         }
 
-        async function notifyAdminOfHandover(title, message, adoption) {
+        async function notifyAdminOfHandover(eventKey, title, message, adoption) {
             try {
-                await addDoc(collection(db, "notifications"), {
+                await createWorkflowNotification(db, eventKey, {
                     userId: currentUser.uid,
                     audience: "admin",
                     title,
@@ -961,9 +980,7 @@
                     type: "adoption",
                     status: "unread",
                     applicationId: adoption.applicationId,
-                    petId: adoption.petId,
-                    createdAt: serverTimestamp(),
-                    updatedAt: serverTimestamp()
+                    petId: adoption.petId
                 });
             } catch (error) {
                 console.warn("Handover notification could not be sent:", error);
@@ -982,7 +999,12 @@
                 handoverActionBusy = true;
                 actionButton.disabled = true;
                 const adoption = await confirmHandoverAtomically(db, currentHandoverAdoption.id, currentUser.uid);
-                await notifyAdminOfHandover("Handover Confirmed", "The adopter confirmed the proposed handover schedule.", adoption);
+                await notifyAdminOfHandover(
+                    `handover-confirmed:${adoption.applicationId}:${timestampMillis(adoption.handoverScheduledAt || adoption.handoverDate)}`,
+                    "Handover Confirmed",
+                    "The adopter confirmed the proposed handover schedule.",
+                    adoption
+                );
                 showFeedbackMessage("Handover confirmed. Your adoption remains approved and the pet remains reserved until the physical handover.", { title: "Handover Scheduled", tone: "green" });
                 await loadDashboard(currentUser);
             } catch (error) {
@@ -1024,7 +1046,12 @@
                     replacementAvailability,
                     handoverRescheduleNotes.value
                 );
-                await notifyAdminOfHandover("Handover Reschedule Requested", "The adopter requested another handover schedule and provided replacement availability.", adoption);
+                await notifyAdminOfHandover(
+                    `handover-reschedule-requested:${adoption.applicationId}:${timestampMillis(adoption.handoverScheduledAt || adoption.handoverDate)}`,
+                    "Handover Reschedule Requested",
+                    "The adopter requested another handover schedule and provided replacement availability.",
+                    adoption
+                );
                 handoverRescheduleModal.classList.add("hidden");
                 showFeedbackMessage("HALAS has been notified. Your adoption remains approved and the pet remains reserved for you.", { title: "New Handover Schedule Requested", tone: "green" });
                 await loadDashboard(currentUser);
@@ -1139,10 +1166,11 @@
                 console.warn("Dashboard loaded, but user profile was not updated:", error);
             }
 
+            const applicationsPromise = getCollectionDocs("applications", user.uid);
             const [applications, savedPets, appointments, notifications, recommendedPets, adoptions] = await Promise.all([
-                getCollectionDocs("applications", user.uid),
+                applicationsPromise,
                 getCollectionDocs("savedPets", user.uid),
-                getCollectionDocs("appointments", user.uid),
+                applicationsPromise.then(getAppointmentDocsForApplications),
                 getCollectionDocs("notifications", user.uid),
                 getRecommendedPets(),
                 getAdoptionDocs(user.uid)

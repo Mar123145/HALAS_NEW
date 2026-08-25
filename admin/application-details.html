@@ -53,6 +53,21 @@
 
         <div id="detailsContent" class="hidden grid lg:grid-cols-3 gap-8">
             <section class="lg:col-span-2 space-y-6">
+                <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-5">
+                    <div class="flex flex-wrap items-end justify-between gap-2 mb-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-gray-900">Application Progress</h2>
+                            <p class="text-sm text-gray-500">Current workflow status and recorded milestone dates.</p>
+                        </div>
+                        <div class="flex gap-3 text-xs text-gray-500" aria-label="Timeline legend">
+                            <span><span class="text-green-600">●</span> Completed</span>
+                            <span><span class="text-blue-600">●</span> Current</span>
+                            <span><span class="text-gray-400">●</span> Upcoming</span>
+                        </div>
+                    </div>
+                    <ol id="applicationProgressTimeline" class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" aria-label="Application progress"></ol>
+                </div>
+
                 <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-6">
                     <h2 class="text-2xl font-bold text-gray-900 mb-5">Applicant Details</h2>
                     <div id="applicantDetails" class="grid md:grid-cols-2 gap-4"></div>
@@ -78,12 +93,13 @@
                 <section class="bg-white border border-gray-200 rounded-xl shadow-sm p-6 lg:sticky lg:top-24">
                     <h2 class="text-2xl font-bold text-gray-900 mb-4">Decision</h2>
                     <div id="statusBadge" class="mb-5"></div>
+                    <div id="adminWorkflowGuidance" class="mb-4"></div>
                     <div id="decisionActions" class="space-y-3"></div>
                 </section>
 
                 <section id="adoptionLifecycleSection" class="hidden bg-white border border-gray-200 rounded-xl shadow-sm p-6">
-                    <h2 class="text-xl font-bold text-gray-900 mb-1">Adoption Lifecycle</h2>
-                    <p class="text-sm text-gray-500 mb-4">Approval reserves the pet. Completion confirms the physical handover.</p>
+                    <h2 id="adoptionLifecycleTitle" class="text-xl font-bold text-gray-900 mb-1">Adoption Lifecycle</h2>
+                    <p id="adoptionLifecycleDescription" class="text-sm text-gray-500 mb-4">Approval reserves the pet. Completion confirms the physical handover.</p>
                     <div id="adoptionDetails" class="space-y-3 text-sm"></div>
                     <div id="handoverControls" class="hidden mt-5 pt-5 border-t border-gray-200 space-y-3">
                         <div id="handoverStateNotice" class="hidden rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950"></div>
@@ -170,10 +186,21 @@
         <div class="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
             <h2 class="text-2xl font-bold text-gray-900">Reject Application</h2>
             <p id="rejectionText" class="text-gray-600 mt-2">Provide the explanation that will be shown to the applicant.</p>
-            <label for="rejectionReasonInput" class="block text-sm font-semibold text-gray-700 mt-5">Reason for rejection</label>
-            <textarea id="rejectionReasonInput" maxlength="500" rows="4" class="mt-2 w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="Explain why this application is not being approved."></textarea>
-            <p id="rejectionError" class="hidden text-sm text-red-600 mt-2">Enter a meaningful reason before rejecting this application.</p>
-            <p class="text-xs text-gray-500 mt-2">This explanation may be shown to the applicant. Do not include private staff notes.</p>
+            <label for="rejectionReasonSelect" class="block text-sm font-semibold text-gray-700 mt-5">Reason for rejection</label>
+            <select id="rejectionReasonSelect" class="mt-2 w-full px-4 py-3 border border-gray-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-red-500">
+                <option value="">Select a reason</option>
+                <option value="The application does not meet this pet's adoption requirements.">Adoption requirements not met</option>
+                <option value="The home environment does not meet this pet's current needs.">Home environment is not suitable</option>
+                <option value="The information provided could not be verified.">Information could not be verified</option>
+                <option value="custom">Enter another reason</option>
+            </select>
+            <div id="customRejectionReason" class="hidden mt-4">
+                <label for="rejectionReasonInput" class="block text-sm font-semibold text-gray-700">Other public reason</label>
+                <textarea id="rejectionReasonInput" maxlength="300" rows="3" class="mt-2 w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="Enter a concise reason for the applicant."></textarea>
+                <p class="text-xs text-gray-500 mt-1">300 characters maximum.</p>
+            </div>
+            <p id="rejectionError" class="hidden text-sm text-red-600 mt-2">Select a reason or enter a concise public explanation.</p>
+            <p class="text-xs text-gray-500 mt-2">This explanation will be shown to the applicant. Do not include private staff notes.</p>
             <div class="grid grid-cols-2 gap-3 mt-6">
                 <button id="rejectionCancelBtn" type="button" class="px-5 py-3 border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium rounded-xl">Cancel</button>
                 <button id="rejectionConfirmBtn" type="button" class="px-5 py-3 bg-red-600 hover:bg-red-700 text-white font-medium rounded-xl">Confirm Rejection</button>
@@ -190,8 +217,7 @@
             collection,
             doc,
             getDoc,
-            serverTimestamp,
-            updateDoc
+            serverTimestamp
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { firebaseConfig } from "../firebase-config.js";
         import { createDetailItem, createTextElement, escapeHtml } from "./safe-dom.mjs";
@@ -200,10 +226,12 @@
             cancelAdoptionAtomically,
             completeAdoptionAtomically,
             isWorkflowConflict,
+            markApplicationReviewingAtomically,
             rejectApplicationAtomically,
             requestHomeVisitAvailabilityAtomically,
             scheduleHandoverAtomically
         } from "./firestore-workflows.mjs";
+        import { createWorkflowNotification } from "../user/workflow-notifications.mjs";
 
 
         const app = initializeApp(firebaseConfig);
@@ -219,14 +247,18 @@
         const detailsContent = document.getElementById("detailsContent");
         const pageTitle = document.getElementById("pageTitle");
         const pageSubtitle = document.getElementById("pageSubtitle");
+        const applicationProgressTimeline = document.getElementById("applicationProgressTimeline");
         const applicantDetails = document.getElementById("applicantDetails");
         const homeDetails = document.getElementById("homeDetails");
         const homeVisitDetails = document.getElementById("homeVisitDetails");
         const careDetails = document.getElementById("careDetails");
         const petDetails = document.getElementById("petDetails");
         const statusBadge = document.getElementById("statusBadge");
+        const adminWorkflowGuidance = document.getElementById("adminWorkflowGuidance");
         const decisionActions = document.getElementById("decisionActions");
         const adoptionLifecycleSection = document.getElementById("adoptionLifecycleSection");
+        const adoptionLifecycleTitle = document.getElementById("adoptionLifecycleTitle");
+        const adoptionLifecycleDescription = document.getElementById("adoptionLifecycleDescription");
         const adoptionDetails = document.getElementById("adoptionDetails");
         const handoverControls = document.getElementById("handoverControls");
         const handoverStateNotice = document.getElementById("handoverStateNotice");
@@ -263,6 +295,8 @@
         const messageCloseBtn = document.getElementById("messageCloseBtn");
         const rejectionModal = document.getElementById("rejectionModal");
         const rejectionText = document.getElementById("rejectionText");
+        const rejectionReasonSelect = document.getElementById("rejectionReasonSelect");
+        const customRejectionReason = document.getElementById("customRejectionReason");
         const rejectionReasonInput = document.getElementById("rejectionReasonInput");
         const rejectionError = document.getElementById("rejectionError");
         const rejectionCancelBtn = document.getElementById("rejectionCancelBtn");
@@ -273,6 +307,7 @@
         let currentAdoption = null;
         let currentPet = null;
         let currentAppointment = null;
+        let currentEvaluation = null;
         let confirmResolver = null;
         let confirmRequiresReason = false;
         let rejectionResolver = null;
@@ -300,8 +335,93 @@
             return "bg-yellow-100 text-yellow-700";
         }
 
-        function renderDecisionActions(appRecord) {
+        function adminApplicationActionContext(appRecord) {
             const status = normalizeStatus(appRecord.status);
+            const appointmentStatus = normalizeStatus(currentAppointment?.status || "");
+            const evaluationResult = normalizeStatus(currentEvaluation?.evaluationResult || "");
+            const adoptionStatus = normalizeStatus(currentAdoption?.status || "");
+            const handoverStatus = normalizeStatus(currentAdoption?.handoverStatus || "");
+            const finalApplication = ["approved", "rejected", "cancelled", "withdrawn"].includes(status);
+            const context = {
+                canMarkReviewing: status === "pending",
+                canRequestAvailability: status === "reviewing" && !appRecord.homeVisitAvailabilityStatus,
+                waitingForAvailability: status === "reviewing" && appRecord.homeVisitAvailabilityStatus === "requested",
+                canProposeHomeVisit: status === "reviewing"
+                    && appRecord.homeVisitAvailabilityStatus === "submitted"
+                    && !["proposed", "scheduled"].includes(appointmentStatus),
+                waitingForVisitConfirmation: status === "reviewing" && appointmentStatus === "proposed",
+                homeVisitScheduled: status === "home_visit_scheduled" || appointmentStatus === "scheduled",
+                canApprove: status === "home_visit_completed" && evaluationResult === "suitable",
+                approvalBlocked: status === "home_visit_completed" && evaluationResult !== "suitable",
+                canReject: !["approved", "rejected", "cancelled", "withdrawn"].includes(status),
+                requiresAction: false,
+                message: "Review the current workflow state."
+            };
+
+            if (context.canMarkReviewing) {
+                context.requiresAction = true;
+                context.message = "Start the application review or reject the application using the available actions.";
+            } else if (context.canRequestAvailability) {
+                context.requiresAction = true;
+                context.message = "Request the adopter's Home Visit availability or reject the application.";
+            } else if (context.waitingForAvailability) {
+                context.message = "Wait for the adopter to confirm their address and submit Home Visit availability. Rejection remains available if needed.";
+            } else if (context.waitingForVisitConfirmation) {
+                context.message = "Wait for the adopter to respond to the proposed Home Visit schedule. Rejection remains available if needed.";
+            } else if (context.canProposeHomeVisit) {
+                context.requiresAction = true;
+                context.message = currentAppointment
+                    ? "Propose the next Home Visit using the adopter's submitted availability, or reject the application."
+                    : "Propose a Home Visit using the adopter's submitted availability, or reject the application.";
+            } else if (context.homeVisitScheduled) {
+                context.message = "Complete the scheduled Home Evaluation before making the final decision. Rejection remains available if needed.";
+            } else if (context.canApprove) {
+                context.requiresAction = true;
+                context.message = "Review the suitable Home Evaluation, then approve or reject the application.";
+            } else if (context.approvalBlocked) {
+                context.message = "Review the Home Evaluation outcome. Approval requires a Suitable result; rejection remains available.";
+            } else if (status === "approved" && !currentAdoption) {
+                context.message = "This approved application has no adoption record. Review the legacy record before continuing.";
+            } else if (adoptionStatus === "pending_handover") {
+                if (["not_scheduled", "reschedule_requested"].includes(handoverStatus || "not_scheduled")) {
+                    context.requiresAction = true;
+                    context.message = handoverStatus === "reschedule_requested"
+                        ? "Propose another handover using the adopter's replacement availability."
+                        : "Propose the adoption handover date, time, and location.";
+                } else if (handoverStatus === "proposed") {
+                    context.message = "Wait for the adopter to confirm the proposed handover or request another schedule.";
+                } else if (handoverStatus === "scheduled" && canCompleteHandoverNow()) {
+                    context.requiresAction = true;
+                    context.message = "Confirm the physical handover, then complete or cancel the adoption using the available controls.";
+                } else if (handoverStatus === "scheduled") {
+                    context.message = "Wait until the confirmed handover time before completing the adoption.";
+                }
+            } else if (adoptionStatus === "completed") {
+                context.message = "No further action is required. The adoption record is complete and read-only.";
+            } else if (adoptionStatus === "cancelled" || finalApplication) {
+                context.message = "No further action is required for this final application record.";
+            }
+            return context;
+        }
+
+        function renderAdminWorkflowGuidance(actionContext) {
+            const wrapper = document.createElement("div");
+            wrapper.className = actionContext.requiresAction
+                ? "rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950"
+                : "rounded-xl border border-blue-200 bg-blue-50 p-3 text-blue-950";
+            const label = document.createElement("p");
+            label.className = actionContext.requiresAction
+                ? "text-xs font-bold uppercase tracking-wider text-amber-700"
+                : "text-xs font-bold uppercase tracking-wider text-blue-700";
+            label.textContent = actionContext.requiresAction ? "Action Required" : "Next Step";
+            const message = document.createElement("p");
+            message.className = "mt-1 text-sm font-semibold";
+            message.textContent = actionContext.message;
+            wrapper.append(label, message);
+            adminWorkflowGuidance.replaceChildren(wrapper);
+        }
+
+        function renderDecisionActions(appRecord, actionContext) {
             const actions = [];
 
             function actionButton(label, className, nextStatus) {
@@ -316,7 +436,7 @@
                 return button;
             }
 
-            if (status === "pending") {
+            if (actionContext.canMarkReviewing) {
                 actions.push(actionButton(
                     "Mark Reviewing",
                     "w-full px-5 py-3 border border-gray-300 hover:bg-gray-50 rounded-xl font-medium",
@@ -324,7 +444,7 @@
                 ));
             }
 
-            if (status === "reviewing" && !appRecord.homeVisitAvailabilityStatus) {
+            if (actionContext.canRequestAvailability) {
                 actions.push(actionButton(
                     "Request Home Visit Availability",
                     "w-full px-5 py-3 border border-indigo-300 text-indigo-700 hover:bg-indigo-50 rounded-xl font-medium",
@@ -332,11 +452,7 @@
                 ));
             }
 
-            if (status === "reviewing" && appRecord.homeVisitAvailabilityStatus === "requested") {
-                actions.push(createTextElement(document, "p", "rounded-xl bg-amber-50 p-3 text-sm text-amber-800", "Waiting for the adopter to confirm their address and submit current Home Visit availability."));
-            }
-
-            if (status === "reviewing" && appRecord.homeVisitAvailabilityStatus === "submitted") {
+            if (actionContext.canProposeHomeVisit) {
                 const link = document.createElement("a");
                 link.href = `schedule-visit.html?applicationId=${encodeURIComponent(applicationId)}`;
                 link.className = "block text-center w-full px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium";
@@ -344,7 +460,7 @@
                 actions.push(link);
             }
 
-            if (status === "home_visit_completed" && currentAppointment?.evaluationResult === "suitable") {
+            if (actionContext.canApprove) {
                 actions.push(actionButton(
                     "Approve Application",
                     "w-full px-5 py-3 bg-green-600 hover:bg-green-700 text-white rounded-xl font-medium",
@@ -352,24 +468,11 @@
                 ));
             }
 
-            if (status === "home_visit_completed" && currentAppointment?.evaluationResult !== "suitable") {
-                actions.push(createTextElement(document, "p", "rounded-xl bg-amber-50 p-3 text-sm text-amber-800", "Complete the Home Evaluation and mark the applicant Suitable before approving this application."));
-            }
-
-            if (!["approved", "rejected", "cancelled", "withdrawn"].includes(status)) {
+            if (actionContext.canReject) {
                 actions.push(actionButton(
                     "Reject Application",
                     "w-full px-5 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-medium",
                     "rejected"
-                ));
-            }
-
-            if (!actions.length) {
-                actions.push(createTextElement(
-                    document,
-                    "p",
-                    "text-sm text-gray-500 text-center",
-                    "This application has a final decision."
                 ));
             }
 
@@ -459,13 +562,30 @@
 
         function showRejectionPrompt(applicantName, petName) {
             rejectionText.textContent = `Explain why ${applicantName}'s application for ${petName} is being rejected.`;
+            rejectionReasonSelect.value = "";
             rejectionReasonInput.value = "";
             rejectionError.classList.add("hidden");
+            updateRejectionPromptState();
             rejectionModal.classList.remove("hidden");
-            rejectionReasonInput.focus();
+            rejectionReasonSelect.focus();
             return new Promise((resolve) => {
                 rejectionResolver = resolve;
             });
+        }
+
+        function selectedRejectionReason() {
+            return rejectionReasonSelect.value === "custom"
+                ? rejectionReasonInput.value.trim()
+                : rejectionReasonSelect.value.trim();
+        }
+
+        function updateRejectionPromptState() {
+            const usesCustomReason = rejectionReasonSelect.value === "custom";
+            customRejectionReason.classList.toggle("hidden", !usesCustomReason);
+            rejectionConfirmBtn.disabled = !selectedRejectionReason();
+            rejectionConfirmBtn.classList.toggle("opacity-50", rejectionConfirmBtn.disabled);
+            rejectionConfirmBtn.classList.toggle("cursor-not-allowed", rejectionConfirmBtn.disabled);
+            rejectionError.classList.add("hidden");
         }
 
         function closeRejectionPrompt(value) {
@@ -504,16 +624,14 @@
                 const visitMessage = item.appointmentCancelled
                     ? " Any upcoming Home Visit associated with this application has also been cancelled."
                     : "";
-                await addDoc(collection(db, "notifications"), {
+                await createWorkflowNotification(db, `application-closed:${item.id}:another-selected`, {
                     userId: data.userId || data.applicantId,
                     title: "Application Closed",
                     message: `Your application for ${getPetName(data)} was closed because another applicant was selected.${visitMessage}`,
                     type: "application",
                     status: "unread",
                     applicationId: item.id,
-                    petId: data.petId || "",
-                    createdAt: serverTimestamp(),
-                    updatedAt: serverTimestamp()
+                    petId: data.petId || ""
                 });
             }));
         }
@@ -522,7 +640,7 @@
             const userId = appRecord.userId || appRecord.applicantId;
             if (!userId) return;
 
-            await addDoc(collection(db, "notifications"), {
+            await createWorkflowNotification(db, `application-status:${applicationId}:${status}`, {
                 userId,
                 title: status === "approved" ? "Application Approved" : status === "rejected" ? "Application Rejected" : "Application Updated",
                 message: status === "rejected"
@@ -531,9 +649,7 @@
                 type: "application",
                 status: "unread",
                 applicationId,
-                petId: appRecord.petId || "",
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp()
+                petId: appRecord.petId || ""
             });
 
             await queueEmail(
@@ -574,16 +690,14 @@
                     if (!confirmed) return;
                     setWorkflowBusy(true);
                     await requestHomeVisitAvailabilityAtomically(db, applicationId, currentAdmin.uid);
-                    await runOptionalSideEffect("Home Visit availability notification", () => addDoc(collection(db, "notifications"), {
+                    await runOptionalSideEffect("Home Visit availability notification", () => createWorkflowNotification(db, `home-visit-availability-requested:${applicationId}`, {
                         userId: currentApplication.userId || currentApplication.applicantId,
                         title: "Home Visit Availability Needed",
                         message: `Your initial review for ${getPetName(currentApplication)} may proceed. Confirm your home address and submit two or three current Home Visit availability options from My Applications.`,
                         type: "appointment",
                         status: "unread",
                         applicationId,
-                        petId: currentApplication.petId || "",
-                        createdAt: serverTimestamp(),
-                        updatedAt: serverTimestamp()
+                        petId: currentApplication.petId || ""
                     }));
                     await loadApplication();
                     return;
@@ -591,7 +705,7 @@
 
                 if (status === "approved" && (normalizeStatus(currentApplication.status) !== "home_visit_completed"
                     || currentAppointment?.status !== "completed"
-                    || currentAppointment?.evaluationResult !== "suitable")) {
+                    || currentEvaluation?.evaluationResult !== "suitable")) {
                     showMessage("Complete the Home Evaluation and mark the applicant Suitable before approving this application.", { title: "Home Evaluation Required", tone: "amber" });
                     return;
                 }
@@ -626,10 +740,7 @@
                 } else if (status === "rejected") {
                     await rejectApplicationAtomically(db, applicationId, currentAdmin.uid, rejectionReason);
                 } else {
-                    await updateDoc(doc(db, "applications", applicationId), {
-                        status,
-                        updatedAt: serverTimestamp()
-                    });
+                    await markApplicationReviewingAtomically(db, applicationId, currentAdmin.uid);
                 }
 
                 const notified = await runOptionalSideEffect(
@@ -664,7 +775,10 @@
                 appRecord.status,
                 "pending"
             ));
-            renderDecisionActions(appRecord);
+            const actionContext = adminApplicationActionContext(appRecord);
+            renderAdminWorkflowGuidance(actionContext);
+            renderDecisionActions(appRecord, actionContext);
+            renderApplicationProgress();
 
             const applicantNodes = [
                 createDetailItem(document, "Applicant", applicantName),
@@ -691,7 +805,7 @@
                 createDetailItem(document, "Housing Status", appRecord.ownership),
                 createDetailItem(document, "Current Pets", appRecord.currentPets),
                 createDetailItem(document, "Children at Home", appRecord.children),
-                createDetailItem(document, "Household Notes", appRecord.householdNotes)
+                createDetailItem(document, "Applicant Household Notes", appRecord.householdNotes)
             );
 
             careDetails.replaceChildren(
@@ -709,10 +823,11 @@
                 createDetailItem(document, "Confirmed Home Visit Address", appRecord.confirmedHomeVisitAddress, "Not confirmed"),
                 createDetailItem(document, "Confirmed Contact", appRecord.confirmedContactNumber, "Not confirmed"),
                 createDetailItem(document, "Current Availability Options", options),
-                createDetailItem(document, "Scheduling Notes", appRecord.homeVisitSchedulingNotes, "No notes"),
+                createDetailItem(document, "Adopter Scheduling Notes", appRecord.homeVisitSchedulingNotes, "No notes"),
                 createDetailItem(document, "Home Visit Status", currentAppointment?.status, "No Home Visit proposed"),
-                createDetailItem(document, "Evaluation Result", currentAppointment?.evaluationResult, "Not evaluated"),
-                createDetailItem(document, "Evaluation Notes", currentAppointment?.evaluationNotes, "Not evaluated")
+                createDetailItem(document, "Internal Evaluation Result", currentEvaluation?.evaluationResult, "Not evaluated"),
+                createDetailItem(document, "Internal Evaluation Notes", currentEvaluation?.evaluationNotes, "Not evaluated"),
+                createDetailItem(document, "Adopter-visible Evaluation Message", currentAppointment?.evaluationMessage, "No message recorded")
             );
 
             const petNodes = [
@@ -740,6 +855,136 @@
         function formatLifecycleDate(value) {
             const date = timestampDate(value);
             return date ? date.toLocaleString() : "Not set";
+        }
+
+        function progressTimestamp(value) {
+            const date = timestampDate(value);
+            return date ? date.toLocaleString([], {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+                hour: "numeric",
+                minute: "2-digit"
+            }) : "";
+        }
+
+        function renderApplicationProgress() {
+            const applicationStatus = normalizeStatus(currentApplication?.status);
+            const appointmentStatus = normalizeStatus(currentAppointment?.status || "");
+            const adoptionStatus = normalizeStatus(currentAdoption?.status || "");
+            const handoverStatus = normalizeStatus(currentAdoption?.handoverStatus || "");
+            const terminalApplication = ["rejected", "withdrawn", "cancelled"].includes(applicationStatus);
+            const terminalHandover = adoptionStatus === "cancelled";
+
+            let currentStage = 0;
+            if (applicationStatus === "reviewing") currentStage = 1;
+            if (["home_visit_scheduled", "home_visit_completed"].includes(applicationStatus)) currentStage = applicationStatus === "home_visit_scheduled" ? 2 : 3;
+            if (applicationStatus === "approved") currentStage = 3;
+            if (currentAdoption) currentStage = 4;
+            if (adoptionStatus === "completed") currentStage = 5;
+            if (terminalApplication && !currentAdoption) currentStage = 3;
+
+            const reviewReached = currentStage > 1 || Boolean(currentAppointment);
+            const homeVisitCompleted = appointmentStatus === "completed" || Boolean(currentApplication?.visitCompletedAt);
+            const stages = [
+                {
+                    label: "Submitted",
+                    status: applicationStatus === "pending" ? currentApplication.status : "Completed",
+                    timestamp: currentApplication?.createdAt || currentApplication?.submittedAt || currentApplication?.date
+                },
+                {
+                    label: "Review",
+                    status: currentStage === 1 ? currentApplication.status : "Completed",
+                    timestamp: currentStage === 1 ? currentApplication?.updatedAt : null
+                },
+                {
+                    label: "Home Visit",
+                    status: currentStage === 2 ? (currentAppointment?.status || currentApplication.status) : "Completed",
+                    timestamp: homeVisitCompleted
+                        ? (currentApplication?.visitCompletedAt || currentAppointment?.completedAt)
+                        : (currentAppointment?.scheduledAt || currentApplication?.visitScheduledAt)
+                },
+                {
+                    label: "Decision",
+                    status: terminalApplication
+                        ? currentApplication.status
+                        : (currentStage === 3 ? currentApplication.status : "Completed"),
+                    timestamp: currentAdoption?.approvalDate
+                        || currentApplication?.rejectedAt
+                        || currentApplication?.withdrawnAt
+                        || (terminalApplication ? currentApplication?.updatedAt : currentApplication?.visitCompletedAt)
+                },
+                {
+                    label: "Handover",
+                    status: currentStage === 4
+                        ? (terminalHandover ? currentAdoption.status : (currentAdoption?.handoverStatus || currentAdoption?.status))
+                        : "Completed",
+                    timestamp: terminalHandover
+                        ? currentAdoption?.cancelledAt
+                        : (currentAdoption?.handoverScheduledAt || currentAdoption?.handoverDate)
+                },
+                {
+                    label: "Adoption Complete",
+                    status: adoptionStatus === "completed" ? currentAdoption.status : "Upcoming",
+                    timestamp: currentAdoption?.completedAt
+                }
+            ];
+
+            const items = stages.map((stage, index) => {
+                let state = index < currentStage ? "completed" : index === currentStage ? "current" : "upcoming";
+                if (terminalApplication && !currentAdoption) {
+                    if (index === 1 && !reviewReached) state = "not_reached";
+                    if (index === 2 && !homeVisitCompleted) state = "not_reached";
+                    if (index > currentStage) state = "not_reached";
+                } else if (terminalHandover && index > currentStage) {
+                    state = "not_reached";
+                }
+
+                const item = document.createElement("li");
+                const stateClasses = {
+                    completed: "border-green-200 bg-green-50",
+                    current: "border-blue-300 bg-blue-50 ring-1 ring-blue-200",
+                    upcoming: "border-gray-200 bg-gray-50",
+                    not_reached: "border-gray-200 bg-white"
+                };
+                const markerClasses = {
+                    completed: "bg-green-600 text-white",
+                    current: "bg-blue-600 text-white",
+                    upcoming: "bg-gray-200 text-gray-600",
+                    not_reached: "bg-gray-100 text-gray-400"
+                };
+                item.className = `min-w-0 rounded-lg border p-3 ${stateClasses[state]}`;
+                item.setAttribute("aria-current", state === "current" ? "step" : "false");
+
+                const heading = document.createElement("div");
+                heading.className = "flex items-center gap-2";
+                const marker = document.createElement("span");
+                marker.className = `flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${markerClasses[state]}`;
+                marker.textContent = state === "completed" ? "✓" : String(index + 1);
+                const label = document.createElement("p");
+                label.className = "truncate text-sm font-bold text-gray-900";
+                label.textContent = stage.label;
+                heading.append(marker, label);
+
+                const status = document.createElement("p");
+                status.className = "mt-2 text-xs font-semibold text-gray-700";
+                status.textContent = state === "not_reached"
+                    ? "Not reached"
+                    : state === "upcoming"
+                        ? "Upcoming"
+                        : lifecycleStatusLabel(stage.status);
+                item.append(heading, status);
+
+                const timestamp = progressTimestamp(stage.timestamp);
+                if (timestamp && state !== "not_reached" && state !== "upcoming") {
+                    const time = document.createElement("time");
+                    time.className = "mt-1 block text-xs leading-4 text-gray-500";
+                    time.textContent = timestamp;
+                    item.append(time);
+                }
+                return item;
+            });
+            applicationProgressTimeline.replaceChildren(...items);
         }
 
         function inputDateTime(value) {
@@ -781,16 +1026,26 @@
                 return;
             }
 
+            const isCompleted = normalizeStatus(currentAdoption.status) === "completed";
+            adoptionLifecycleTitle.textContent = isCompleted ? "Completed Adoption Record" : "Adoption Lifecycle";
+            adoptionLifecycleDescription.textContent = isCompleted
+                ? "Read-only record of the approved application and confirmed physical handover."
+                : "Approval reserves the pet. Completion confirms the physical handover.";
             const details = [
+                createDetailItem(document, "Adopter", `${getApplicantName(currentApplication)} (${currentAdoption.adopterId})`),
+                createDetailItem(document, "Pet", `${getPetName(currentApplication)} (${currentAdoption.petId})`),
+                createDetailItem(document, "Source Application", currentAdoption.applicationId),
                 createDetailItem(document, "Application Status", currentApplication.status),
                 createDetailItem(document, "Pet Status", currentPet?.status),
                 createDetailItem(document, "Adoption Status", lifecycleStatusLabel(currentAdoption.status)),
-                createDetailItem(document, "Approved", formatLifecycleDate(currentAdoption.approvalDate)),
+                createDetailItem(document, "Approved Date", formatLifecycleDate(currentAdoption.approvalDate)),
                 createDetailItem(document, "Handover Status", lifecycleStatusLabel(currentAdoption.handoverStatus || "not_scheduled")),
-                createDetailItem(document, "Handover", formatLifecycleDate(currentAdoption.handoverScheduledAt || currentAdoption.handoverDate)),
+                createDetailItem(document, "Confirmed Handover Date", formatLifecycleDate(currentAdoption.handoverScheduledAt || currentAdoption.handoverDate)),
+                createDetailItem(document, "Confirmed By Adopter", formatLifecycleDate(currentAdoption.handoverConfirmedAt)),
                 createDetailItem(document, "Location", currentAdoption.handoverLocation || "Not set"),
                 createDetailItem(document, "Instructions", currentAdoption.handoverInstructions || "None"),
-                createDetailItem(document, "Completed", formatLifecycleDate(currentAdoption.completedAt))
+                createDetailItem(document, "Completion Date", formatLifecycleDate(currentAdoption.completedAt)),
+                createDetailItem(document, "Completed By", currentAdoption.completedBy || "Not set")
             ];
             if (currentAdoption.status === "cancelled") {
                 details.push(
@@ -883,6 +1138,12 @@
             currentAppointment = appointmentSnap?.exists()
                 ? { id: appointmentSnap.id, ...appointmentSnap.data() }
                 : null;
+            const evaluationSnap = currentAppointment
+                ? await getDoc(doc(db, "homeEvaluations", currentAppointment.id))
+                : null;
+            currentEvaluation = evaluationSnap?.exists()
+                ? { id: evaluationSnap.id, ...evaluationSnap.data() }
+                : currentAppointment;
             renderApplication();
             detailsContent.classList.remove("hidden");
         }
@@ -926,16 +1187,14 @@
                 setWorkflowBusy(true);
                 handoverProposalConfirmBtn.disabled = true;
                 const adoption = await scheduleHandoverAtomically(db, applicationId, currentAdmin.uid, handoverDate, handoverLocation, handoverInstructions);
-                const notified = await runOptionalSideEffect("Handover notification", () => addDoc(collection(db, "notifications"), {
+                const notified = await runOptionalSideEffect("Handover notification", () => createWorkflowNotification(db, `handover-proposed:${applicationId}:${handoverDate.getTime()}`, {
                     userId: adoption.adopterId,
                     title: "Handover Schedule Proposed",
                     message: `HALAS proposed ${handoverDate.toLocaleString()} at ${handoverLocation} for ${getPetName(currentApplication)}. Please confirm or request another schedule.`,
                     type: "adoption",
                     status: "unread",
                     applicationId,
-                    petId: adoption.petId,
-                    createdAt: serverTimestamp(),
-                    updatedAt: serverTimestamp()
+                    petId: adoption.petId
                 }));
                 pendingHandoverProposal = null;
                 handoverProposalModal.classList.add("hidden");
@@ -967,16 +1226,14 @@
             try {
                 setWorkflowBusy(true);
                 const adoption = await completeAdoptionAtomically(db, applicationId, currentAdmin.uid);
-                const notified = await runOptionalSideEffect("Adoption completion notification", () => addDoc(collection(db, "notifications"), {
+                const notified = await runOptionalSideEffect("Adoption completion notification", () => createWorkflowNotification(db, `adoption-completed:${applicationId}`, {
                     userId: adoption.adopterId,
                     title: "Adoption Completed",
                     message: `The adoption of ${getPetName(currentApplication)} has been completed.`,
                     type: "adoption",
                     status: "unread",
                     applicationId,
-                    petId: adoption.petId,
-                    createdAt: serverTimestamp(),
-                    updatedAt: serverTimestamp()
+                    petId: adoption.petId
                 }));
                 await loadApplication();
                 if (!notified) showMessage("The adoption was completed, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
@@ -1002,16 +1259,14 @@
             try {
                 setWorkflowBusy(true);
                 const adoption = await cancelAdoptionAtomically(db, applicationId, currentAdmin.uid, cancellationReason);
-                const notified = await runOptionalSideEffect("Adoption cancellation notification", () => addDoc(collection(db, "notifications"), {
+                const notified = await runOptionalSideEffect("Adoption cancellation notification", () => createWorkflowNotification(db, `adoption-cancelled:${applicationId}`, {
                     userId: adoption.adopterId,
                     title: "Adoption Cancelled",
                     message: `The adoption of ${getPetName(currentApplication)} was cancelled. Reason: ${cancellationReason}`,
                     type: "adoption",
                     status: "unread",
                     applicationId,
-                    petId: adoption.petId,
-                    createdAt: serverTimestamp(),
-                    updatedAt: serverTimestamp()
+                    petId: adoption.petId
                 }));
                 await loadApplication();
                 if (!notified) showMessage("The adoption was cancelled, but its notification could not be sent.", { title: "Notification Not Sent", tone: "amber" });
@@ -1054,8 +1309,14 @@
             if (event.target === messageModal) messageModal.classList.add("hidden");
         });
         rejectionCancelBtn.addEventListener("click", () => closeRejectionPrompt(null));
+        rejectionReasonSelect.addEventListener("change", () => {
+            rejectionReasonInput.value = "";
+            updateRejectionPromptState();
+            if (rejectionReasonSelect.value === "custom") rejectionReasonInput.focus();
+        });
+        rejectionReasonInput.addEventListener("input", updateRejectionPromptState);
         rejectionConfirmBtn.addEventListener("click", () => {
-            const reason = rejectionReasonInput.value.trim();
+            const reason = selectedRejectionReason();
             if (!reason) {
                 rejectionError.classList.remove("hidden");
                 return;

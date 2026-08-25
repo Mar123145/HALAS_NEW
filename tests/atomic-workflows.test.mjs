@@ -30,9 +30,10 @@ test("state-dependent admin workflows are implemented with Firestore transaction
 });
 
 test("application creation rereads pet availability and the deterministic ID in one transaction", async () => {
-    const [apply, workflows] = await Promise.all([
+    const [apply, workflows, rules] = await Promise.all([
         source("user/apply.html"),
-        source("admin/firestore-workflows.mjs")
+        source("admin/firestore-workflows.mjs"),
+        source("firestore.rules")
     ]);
     assert.match(apply, /await createApplicationAtomically\(\s*db,\s*currentUser\.uid,\s*petId,\s*collectApplicationData\(\)\s*\)/);
     assert.doesNotMatch(apply, /setDoc\(applicationRef\(\)/);
@@ -44,6 +45,22 @@ test("application creation rereads pet availability and the deterministic ID in 
     assert.match(workflows, /transaction\.set\(applicationRef, payload\)/);
     assert.match(workflows, /const existingApplication = await getDoc\(applicationRef\)/);
     assert.match(workflows, /"application-exists"/);
+    assert.match(rules, /function isPetAvailableForApplication\(petId\)[\s\S]*getAfter\(petPath\)/);
+    assert.match(rules, /function isPetAvailableForApplication\(petId\)[\s\S]*existsAfter\(petPath\)/);
+});
+
+test("the application form refreshes availability immediately before the transactional submission", async () => {
+    const apply = await source("user/apply.html");
+    const submitHandler = apply.match(/applicationForm\.addEventListener\("submit"[\s\S]*?(?=\n\s*onAuthStateChanged)/)?.[0] || "";
+    assert.match(submitHandler, /const petIsStillAvailable = await loadPet\(\)/);
+    assert.match(submitHandler, /if \(!petIsStillAvailable\)[\s\S]*return;/);
+    assert.ok(
+        submitHandler.indexOf("await loadPet()")
+            < submitHandler.indexOf("await createApplicationAtomically(")
+    );
+    assert.match(submitHandler, /error\?\.workflowCode === "pet-unavailable"/);
+    assert.match(submitHandler, /error\?\.workflowCode === "pet-missing"/);
+    assert.match(submitHandler, /error\?\.workflowCode === "application-exists"/);
 });
 
 test("application entry pages use the same explicit current-pet availability definition", async () => {
@@ -64,10 +81,10 @@ test("application entry pages use the same explicit current-pet availability def
 test("adopter withdrawal uses the shared transaction before notifying admins", async () => {
     const applications = await source("user/application.html");
     assert.match(applications, /await withdrawApplicationAtomically\(db, applicationId, currentUser\.uid, reason\)/);
-    assert.match(applications, /await addDoc\(collection\(db, "notifications"\)/);
+    assert.match(applications, /await createWorkflowNotification\(db, `application-withdrawn:\$\{applicationId\}`/);
     assert.ok(
         applications.indexOf("await withdrawApplicationAtomically")
-          < applications.indexOf('await addDoc(collection(db, "notifications")')
+          < applications.indexOf("await createWorkflowNotification")
     );
     assert.doesNotMatch(applications, /updateDoc\([^)]*applications[\s\S]{0,300}status:\s*"withdrawn"/);
 });
@@ -137,9 +154,14 @@ test("both rejection entry points require a reason and use the shared atomic wor
     ]);
     for (const page of [details, dashboard]) {
         assert.match(page, /await showRejectionPrompt\(/);
+        assert.match(page, /id="rejectionReasonSelect"/);
+        assert.match(page, /<option value="custom">Enter another reason<\/option>/);
+        assert.match(page, /id="rejectionReasonInput" maxlength="300"/);
+        assert.match(page, /rejectionConfirmBtn\.disabled = !selectedRejectionReason\(\)/);
         assert.match(page, /await rejectApplicationAtomically\(db, applicationId, currentAdmin\.uid, rejectionReason\)/);
         assert.doesNotMatch(page, /updateDoc\([^)]*applications[\s\S]{0,300}status:\s*"rejected"/);
     }
+    assert.match(workflows, /normalizedDecisionReason\(rejectionReason, "rejection-reason", 300\)/);
     assert.match(workflows, /status:\s*"rejected",[\s\S]{0,180}rejectionReason:\s*reason,[\s\S]{0,180}rejectedAt:\s*serverTimestamp\(\),[\s\S]{0,180}rejectedBy:\s*adminId/);
     assert.match(workflows, /transaction\.update\(activeAppointment\.ref, appointmentUpdates\)/);
     assert.match(workflows, /if \(slotRef\) transaction\.delete\(slotRef\)/);

@@ -270,6 +270,8 @@
             calculateProfileCompletion,
             missingProfileFields
         } from "./profile-completion.mjs";
+        import { petApplicationUnavailableMessage } from "./application-cta.mjs";
+        import { createWorkflowNotification } from "./workflow-notifications.mjs";
 
         const params = new URLSearchParams(window.location.search);
         const petId = params.get("petId") || params.get("id");
@@ -482,8 +484,8 @@
                 applicationForm.classList.add("hidden");
                 showMessage(
                     "error",
-                    "Pet No Longer Available",
-                    "This pet is no longer available for adoption. Please view the currently available pets.",
+                    "Applications Closed",
+                    petApplicationUnavailableMessage(currentPet),
                     "browse.html"
                 );
                 return false;
@@ -588,6 +590,16 @@
                     return;
                 }
 
+                // Refresh the listing after confirmation so a stale form is
+                // closed before submission when another workflow changed the
+                // pet. The transaction below rereads it again for the final
+                // race between this check and the commit.
+                const petIsStillAvailable = await loadPet();
+                if (!petIsStillAvailable) {
+                    hideLoading();
+                    return;
+                }
+
                 const result = await createApplicationAtomically(
                     db,
                     currentUser.uid,
@@ -595,6 +607,19 @@
                     collectApplicationData()
                 );
                 currentPet = result.pet;
+                try {
+                    await createWorkflowNotification(db, `application-submitted:${result.id}`, {
+                        userId: currentUser.uid,
+                        audience: "admin",
+                        title: "New Adoption Application",
+                        message: `${result.application.applicantName || currentUser.email || "An adopter"} submitted an application for ${result.pet.name || "a pet"}.`,
+                        type: "application",
+                        applicationId: result.id,
+                        petId
+                    });
+                } catch (notificationError) {
+                    console.warn("Admin notification failed after application submission committed.", notificationError);
+                }
                 hideLoading();
                 showMessage("success", "Application Submitted", "Your adoption application has been sent for review.", "dashboard.html");
             } catch (error) {

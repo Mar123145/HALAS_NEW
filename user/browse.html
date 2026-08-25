@@ -175,6 +175,7 @@
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
 
     import { auth, db } from "../firebase-app.js";
+    import { petApplicationUnavailableMessage } from "./application-cta.mjs";
     import { showFeedbackMessage } from "./feedback-dialog.mjs";
     let currentUser = null;
 
@@ -354,6 +355,7 @@
             const favIconClass = isFav ? "fill-red-500 text-red-500" : "text-gray-400";
             const galleryImages = Array.isArray(pet.imageUrls) ? pet.imageUrls : [];
             const primaryImage = pet.imageUrl || pet.photoUrl || galleryImages[0] || "";
+            const unavailableMessage = petApplicationUnavailableMessage(pet);
             const imageBlock = primaryImage
                 ? `<img src="${escapeHtml(primaryImage)}" alt="${name} photo" class="w-full h-full object-cover">`
                 : `<i data-lucide="heart" class="w-16 h-16 text-blue-200"></i>`;
@@ -385,6 +387,8 @@
                                 <span>${city}</span>
                             </div>
                         </div>
+
+                        ${unavailableMessage ? `<p class="mb-4 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">${escapeHtml(unavailableMessage)}</p>` : ""}
 
                         <a href="pet-details.html?id=${petUrlId}" 
                         class="block text-center w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-xl transition-colors">

@@ -12,7 +12,9 @@ const {
   getDoc,
   getDocs,
   collection,
+  deleteField,
   deleteDoc,
+  limit,
   query,
   runTransaction,
   where,
@@ -403,8 +405,8 @@ async function withdrawApplicationTransaction(db, userId = USER_ID, reason = "")
     const application = await transaction.get(applicationRef);
     if (!application.exists()) throw new Error("Application is missing.");
     const status = application.data().status;
-    const shouldReadAppointment = Boolean(application.data().activeAppointmentId)
-      || ["visit scheduled", "visit completed"].includes(status);
+    const shouldReadAppointment = status !== "visit completed"
+      && (Boolean(application.data().activeAppointmentId) || status === "visit scheduled");
     const appointment = shouldReadAppointment ? await transaction.get(appointmentRef) : null;
 
     transaction.update(applicationRef, withdrawalFields(reason));
@@ -583,6 +585,64 @@ async function seedPendingHandover({ handoverDate = Timestamp.fromDate(new Date(
       updatedAt: now
     });
   });
+}
+
+function completeHandoverBatch(db, { updateAdoption = true, updatePet = true } = {}) {
+  const batch = writeBatch(db);
+  if (updateAdoption) {
+    batch.update(doc(db, "adoptions", applicationId()), {
+      status: "completed",
+      handoverStatus: "completed",
+      handoverCompletedAt: serverTimestamp(),
+      completedAt: serverTimestamp(),
+      completedBy: ADMIN_ID,
+      updatedAt: serverTimestamp()
+    });
+  }
+  if (updatePet) {
+    batch.update(doc(db, "pets", PET_ID), {
+      status: "adopted",
+      adoptionStatus: "adopted",
+      adoptedAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+  }
+  return batch;
+}
+
+function cancelPendingAdoptionBatch(db, {
+  updateApplication = true,
+  updateAdoption = true,
+  updatePet = true,
+  cancellationReason = "The adopter can no longer complete the handover."
+} = {}) {
+  const batch = writeBatch(db);
+  if (updateAdoption) {
+    batch.update(doc(db, "adoptions", applicationId()), {
+      status: "cancelled",
+      cancelledAt: serverTimestamp(),
+      cancelledBy: ADMIN_ID,
+      cancellationReason,
+      updatedAt: serverTimestamp()
+    });
+  }
+  if (updateApplication) {
+    batch.update(doc(db, "applications", applicationId()), {
+      status: "cancelled",
+      closedReason: "Approved adoption cancelled before handover.",
+      updatedAt: serverTimestamp()
+    });
+  }
+  if (updatePet) {
+    batch.update(doc(db, "pets", PET_ID), {
+      status: "available",
+      adoptionStatus: "available",
+      activeAdoptionId: null,
+      reservedAt: null,
+      updatedAt: serverTimestamp()
+    });
+  }
+  return batch;
 }
 
 function handoverReplacementOptions(offsetHours = 24) {
@@ -858,6 +918,24 @@ describe("pet publication lifecycle", () => {
         lifecycleLocked: false
       }));
     }
+  });
+
+  test("rejects unknown pet statuses on create and transition", async () => {
+    await assertFails(setDoc(doc(adminDb(), "pets", "unknown-status-pet"), {
+      name: "Unknown status pet",
+      status: "fostered",
+      adoptionStatus: "fostered",
+      activeAdoptionId: null,
+      reservedAt: null,
+      adoptedAt: null,
+      lifecycleLocked: false
+    }));
+    await assertFails(updateDoc(doc(adminDb(), "pets", PET_ID), {
+      status: "fostered",
+      adoptionStatus: "fostered",
+      updatedAt: serverTimestamp()
+    }));
+    assert.equal((await getDoc(doc(adminDb(), "pets", PET_ID))).data().status, "available");
   });
 
   test("allows an admin to create an unlocked ordinary public listing", async () => {
@@ -1251,22 +1329,24 @@ describe("application creation", () => {
     ));
   });
 
-  test("transactional submission rejects a pet removed after the form was opened", async () => {
-    const stalePagePet = await getDoc(doc(userDb(), "pets", PET_ID));
-    assert.equal(stalePagePet.data().status, "available");
-    await testEnv.withSecurityRulesDisabled(async (context) => {
-      await updateDoc(doc(context.firestore(), "pets", PET_ID), {
-        status: "reserved",
-        adoptionStatus: "reserved",
-        activeAdoptionId: "approved-application"
+  for (const status of ["unavailable", "reserved", "adopted"]) {
+    test(`transactional submission rejects a pet that became ${status} after the form opened`, async () => {
+      const stalePagePet = await getDoc(doc(userDb(), "pets", PET_ID));
+      assert.equal(stalePagePet.data().status, "available");
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await updateDoc(doc(context.firestore(), "pets", PET_ID), {
+          status,
+          adoptionStatus: status,
+          activeAdoptionId: ["reserved", "adopted"].includes(status) ? "approved-application" : null
+        });
+      });
+
+      await assert.rejects(submitApplicationTransaction(userDb()));
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        assert.equal((await getDoc(doc(context.firestore(), "applications", applicationId()))).exists(), false);
       });
     });
-
-    await assert.rejects(submitApplicationTransaction(userDb()));
-    await testEnv.withSecurityRulesDisabled(async (context) => {
-      assert.equal((await getDoc(doc(context.firestore(), "applications", applicationId()))).exists(), false);
-    });
-  });
+  }
 
   test("reservation winning a race forces the application transaction to retry and fail", async () => {
     let releaseFirstAttempt;
@@ -1300,6 +1380,22 @@ describe("application creation", () => {
     await assert.doesNotReject(submitApplicationTransaction(userDb()));
     await assert.rejects(submitApplicationTransaction(userDb()));
     assert.equal((await getDoc(doc(userDb(), "applications", applicationId()))).exists(), true);
+  });
+
+  test("concurrent duplicate submissions create exactly one application", async () => {
+    const outcomes = await Promise.allSettled([
+      submitApplicationTransaction(userDb()),
+      submitApplicationTransaction(userDb())
+    ]);
+
+    assert.equal(outcomes.filter((outcome) => outcome.status === "fulfilled").length, 1);
+    assert.equal(outcomes.filter((outcome) => outcome.status === "rejected").length, 1);
+    const applications = await getDocs(query(
+      collection(userDb(), "applications"),
+      where("userId", "==", USER_ID)
+    ));
+    assert.equal(applications.size, 1);
+    assert.equal(applications.docs[0].id, applicationId());
   });
 
   test("rejects duplicate submissions for the same user and pet", async () => {
@@ -1412,6 +1508,15 @@ describe("application workflow updates", () => {
       doc(userDb(), "applications", applicationId()),
       { status: "approved", updatedAt: serverTimestamp() }
     ));
+  });
+
+  test("rejects skipping from pending directly to cancelled", async () => {
+    const ref = doc(adminDb(), "applications", applicationId());
+    await assertFails(updateDoc(ref, {
+      status: "cancelled",
+      updatedAt: serverTimestamp()
+    }));
+    assert.equal((await getDoc(ref)).data().status, "pending");
   });
 
   test("rejects an ordinary adopter changing userId", async () => {
@@ -1782,12 +1887,13 @@ describe("application rejection audit", () => {
     assert.ok(application.data().rejectedAt instanceof Timestamp);
   });
 
-  test("rejects missing, whitespace-only, and overlong reasons", async () => {
+  test("accepts a concise reason and rejects missing, whitespace-only, or overlong reasons", async () => {
     await createValidApplication();
     const ref = doc(adminDb(), "applications", applicationId());
     await assertFails(updateDoc(ref, rejectionFields("")));
     await assertFails(updateDoc(ref, rejectionFields("   \n\t")));
-    await assertFails(updateDoc(ref, rejectionFields("x".repeat(501))));
+    await assertFails(updateDoc(ref, rejectionFields("x".repeat(301))));
+    await assertSucceeds(updateDoc(ref, rejectionFields("x".repeat(300))));
   });
 
   test("rejects unauthorized decisions and forged rejection audit values", async () => {
@@ -1933,7 +2039,9 @@ describe("adopter application withdrawal", () => {
     await completeVisitBatch(adminDb());
     await assertSucceeds(withdrawApplicationTransaction(userDb(), USER_ID, "Changed my mind"));
     assert.equal((await getDoc(doc(userDb(), "applications", applicationId()))).data().status, "withdrawn");
-    assert.equal((await getDoc(doc(userDb(), "appointments", appointmentId()))).data().status, "completed");
+    assert.equal((await getDoc(doc(adminDb(), "appointments", appointmentId()))).data().status, "completed");
+    await assertFails(getDoc(doc(userDb(), "appointments", appointmentId())));
+    await assertSucceeds(getDoc(doc(adminDb(), "appointments", appointmentId())));
   });
 
   test("atomically withdraws a scheduled application, cancels its visit, and releases its slot", async () => {
@@ -2001,6 +2109,22 @@ describe("adopter application withdrawal", () => {
       rejectionFields()
     ));
     await assertFails(updateDoc(doc(userDb(), "applications", applicationId()), withdrawalFields()));
+  });
+
+  test("blocks withdrawal after approval without orphaning the reserved pet", async () => {
+    await seedPendingHandover();
+    const adopter = userDb();
+
+    await assertFails(withdrawApplicationTransaction(adopter, USER_ID, "Unable to continue"));
+
+    const application = await getDoc(doc(adopter, "applications", applicationId()));
+    const adoption = await getDoc(doc(adopter, "adoptions", applicationId()));
+    const pet = await getDoc(doc(adopter, "pets", PET_ID));
+    assert.equal(application.data().status, "approved");
+    assert.equal(adoption.data().status, "pending_handover");
+    assert.equal(pet.data().status, "reserved");
+    assert.equal(pet.data().adoptionStatus, "reserved");
+    assert.equal(pet.data().activeAdoptionId, applicationId());
   });
 
   test("blocks withdrawal after approval and completed adoption", async () => {
@@ -2411,6 +2535,29 @@ describe("adoption lifecycle", () => {
     assert.equal(adoption.handoverStatus, "proposed");
   });
 
+  test("[handover] a stale admin cannot overwrite a newer proposal", async () => {
+    const originalSchedule = Timestamp.fromDate(new Date(Date.now() + 3_600_000));
+    await seedPendingHandover({ handoverDate: originalSchedule, handoverStatus: "proposed" });
+    const replacementSchedule = Timestamp.fromDate(new Date(Date.now() + 7_200_000));
+    const ref = doc(adminDb(), "adoptions", applicationId());
+
+    await assertFails(updateDoc(ref, {
+      handoverDate: replacementSchedule,
+      handoverStatus: "proposed",
+      handoverProposedAt: serverTimestamp(),
+      handoverProposedBy: ADMIN_ID,
+      handoverScheduledAt: replacementSchedule,
+      handoverConfirmedAt: null,
+      handoverLocation: "HALAS Shelter",
+      handoverInstructions: "Bring one valid ID.",
+      updatedAt: serverTimestamp()
+    }));
+
+    const adoption = (await getDoc(ref)).data();
+    assert.equal(adoption.handoverStatus, "proposed");
+    assert.equal(adoption.handoverScheduledAt.toMillis(), originalSchedule.toMillis());
+  });
+
   test("[handover] adopter can confirm only their own proposed handover", async () => {
     const scheduledAt = Timestamp.fromDate(new Date(Date.now() + 3_600_000));
     await seedPendingHandover({ handoverDate: scheduledAt, handoverStatus: "proposed" });
@@ -2497,22 +2644,7 @@ describe("adoption lifecycle", () => {
   test("completes an adoption and marks the pet adopted atomically", async () => {
     await seedPendingHandover();
     const db = adminDb();
-    const batch = writeBatch(db);
-    batch.update(doc(db, "adoptions", applicationId()), {
-      status: "completed",
-      handoverStatus: "completed",
-      handoverCompletedAt: serverTimestamp(),
-      completedAt: serverTimestamp(),
-      completedBy: ADMIN_ID,
-      updatedAt: serverTimestamp()
-    });
-    batch.update(doc(db, "pets", PET_ID), {
-      status: "adopted",
-      adoptionStatus: "adopted",
-      adoptedAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    });
-    await assertSucceeds(batch.commit());
+    await assertSucceeds(completeHandoverBatch(db).commit());
 
     const application = await getDoc(doc(db, "applications", applicationId()));
     const pet = await getDoc(doc(db, "pets", PET_ID));
@@ -2521,9 +2653,85 @@ describe("adoption lifecycle", () => {
     assert.equal(pet.data().status, "adopted");
     assert.equal(adoption.data().status, "completed");
     assert.equal(adoption.data().handoverStatus, "completed");
-    assert.ok(adoption.data().handoverCompletedAt);
-    assert.ok(adoption.data().completedAt);
+    assert.equal(adoption.data().applicationId, applicationId());
+    assert.equal(adoption.data().petId, PET_ID);
+    assert.equal(adoption.data().adopterId, USER_ID);
+    assert.ok(adoption.data().approvalDate instanceof Timestamp);
+    assert.ok(adoption.data().handoverScheduledAt instanceof Timestamp);
+    assert.ok(adoption.data().handoverConfirmedAt instanceof Timestamp);
+    assert.ok(adoption.data().handoverCompletedAt instanceof Timestamp);
+    assert.ok(adoption.data().completedAt instanceof Timestamp);
     assert.equal(adoption.data().completedBy, ADMIN_ID);
+    await assertSucceeds(getDoc(doc(userDb(), "adoptions", applicationId())));
+    await assertFails(updateDoc(doc(db, "adoptions", applicationId()), {
+      handoverLocation: "A rewritten location",
+      updatedAt: serverTimestamp()
+    }));
+  });
+
+  test("[handover] rejects every partial completion write", async () => {
+    await seedPendingHandover();
+    const db = adminDb();
+
+    await assertFails(completeHandoverBatch(db, { updatePet: false }).commit());
+    await assertFails(completeHandoverBatch(db, { updateAdoption: false }).commit());
+
+    const application = await getDoc(doc(db, "applications", applicationId()));
+    const adoption = await getDoc(doc(db, "adoptions", applicationId()));
+    const pet = await getDoc(doc(db, "pets", PET_ID));
+    assert.equal(application.data().status, "approved");
+    assert.equal(adoption.data().status, "pending_handover");
+    assert.equal(adoption.data().handoverStatus, "scheduled");
+    assert.equal(pet.data().status, "reserved");
+    assert.equal(pet.data().activeAdoptionId, applicationId());
+  });
+
+  test("[handover] rolls back completion when the adopter relationship is inconsistent", async () => {
+    await seedPendingHandover();
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), "applications", applicationId()), {
+        userId: OTHER_USER_ID,
+        applicantId: OTHER_USER_ID
+      });
+    });
+
+    const db = adminDb();
+    await assertFails(completeHandoverBatch(db).commit());
+
+    const adoption = await getDoc(doc(db, "adoptions", applicationId()));
+    const pet = await getDoc(doc(db, "pets", PET_ID));
+    assert.equal(adoption.data().status, "pending_handover");
+    assert.equal(adoption.data().completedAt, null);
+    assert.equal(pet.data().status, "reserved");
+    assert.equal(pet.data().activeAdoptionId, applicationId());
+  });
+
+  test("[handover] rejects duplicate completion without changing its audit fields", async () => {
+    await seedPendingHandover();
+    const db = adminDb();
+    await assertSucceeds(completeHandoverBatch(db).commit());
+    const completed = (await getDoc(doc(db, "adoptions", applicationId()))).data();
+
+    await assertFails(completeHandoverBatch(db).commit());
+
+    const duplicate = (await getDoc(doc(db, "adoptions", applicationId()))).data();
+    assert.equal(duplicate.status, "completed");
+    assert.equal(duplicate.completedAt.toMillis(), completed.completedAt.toMillis());
+    assert.equal(duplicate.completedBy, ADMIN_ID);
+  });
+
+  test("[handover] rejects a scheduled label without adopter confirmation", async () => {
+    await seedPendingHandover();
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), "adoptions", applicationId()), {
+        handoverConfirmedAt: null
+      });
+    });
+
+    const db = adminDb();
+    await assertFails(completeHandoverBatch(db).commit());
+    assert.equal((await getDoc(doc(db, "adoptions", applicationId()))).data().status, "pending_handover");
+    assert.equal((await getDoc(doc(db, "pets", PET_ID))).data().status, "reserved");
   });
 
   test("[handover] rejects completion without a confirmed scheduled handover", async () => {
@@ -2572,27 +2780,7 @@ describe("adoption lifecycle", () => {
     await seedPendingHandover();
     const db = adminDb();
     const cancellationReason = "The adopter can no longer complete the handover.";
-    const batch = writeBatch(db);
-    batch.update(doc(db, "adoptions", applicationId()), {
-      status: "cancelled",
-      cancelledAt: serverTimestamp(),
-      cancelledBy: ADMIN_ID,
-      cancellationReason,
-      updatedAt: serverTimestamp()
-    });
-    batch.update(doc(db, "applications", applicationId()), {
-      status: "cancelled",
-      closedReason: "Approved adoption cancelled before handover.",
-      updatedAt: serverTimestamp()
-    });
-    batch.update(doc(db, "pets", PET_ID), {
-      status: "available",
-      adoptionStatus: "available",
-      activeAdoptionId: null,
-      reservedAt: null,
-      updatedAt: serverTimestamp()
-    });
-    await assertSucceeds(batch.commit());
+    await assertSucceeds(cancelPendingAdoptionBatch(db, { cancellationReason }).commit());
 
     const pet = await getDoc(doc(db, "pets", PET_ID));
     const adoption = await getDoc(doc(db, "adoptions", applicationId()));
@@ -2603,6 +2791,65 @@ describe("adoption lifecycle", () => {
     assert.equal(adoption.data().cancellationReason, cancellationReason);
     assert.ok(adoption.data().cancelledAt instanceof Timestamp);
     assert.equal(adoption.data().cancelledBy, ADMIN_ID);
+  });
+
+  test("rejects every partial post-approval cancellation and leaves no orphaned state", async () => {
+    await seedPendingHandover();
+    const db = adminDb();
+
+    await assertFails(cancelPendingAdoptionBatch(db, { updatePet: false }).commit());
+    await assertFails(cancelPendingAdoptionBatch(db, { updateApplication: false }).commit());
+    await assertFails(cancelPendingAdoptionBatch(db, { updateAdoption: false }).commit());
+
+    const application = await getDoc(doc(db, "applications", applicationId()));
+    const adoption = await getDoc(doc(db, "adoptions", applicationId()));
+    const pet = await getDoc(doc(db, "pets", PET_ID));
+    assert.equal(application.data().status, "approved");
+    assert.equal(adoption.data().status, "pending_handover");
+    assert.equal(pet.data().status, "reserved");
+    assert.equal(pet.data().activeAdoptionId, applicationId());
+  });
+
+  test("does not release a pet reserved for a different active adoption", async () => {
+    await seedPendingHandover();
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await updateDoc(doc(db, "pets", PET_ID), {
+        activeAdoptionId: "other-active-adoption"
+      });
+      await setDoc(doc(db, "adoptions", "other-active-adoption"), {
+        applicationId: "other-application",
+        petId: PET_ID,
+        adopterId: OTHER_USER_ID,
+        status: "pending_handover"
+      });
+    });
+
+    const db = adminDb();
+    await assertFails(cancelPendingAdoptionBatch(db).commit());
+
+    const application = await getDoc(doc(db, "applications", applicationId()));
+    const adoption = await getDoc(doc(db, "adoptions", applicationId()));
+    const pet = await getDoc(doc(db, "pets", PET_ID));
+    assert.equal(application.data().status, "approved");
+    assert.equal(adoption.data().status, "pending_handover");
+    assert.equal(pet.data().status, "reserved");
+    assert.equal(pet.data().activeAdoptionId, "other-active-adoption");
+  });
+
+  test("rolls back cancellation when the approved adopter relationship is inconsistent", async () => {
+    await seedPendingHandover();
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), "applications", applicationId()), {
+        userId: OTHER_USER_ID,
+        applicantId: OTHER_USER_ID
+      });
+    });
+
+    const db = adminDb();
+    await assertFails(cancelPendingAdoptionBatch(db).commit());
+    assert.equal((await getDoc(doc(db, "adoptions", applicationId()))).data().status, "pending_handover");
+    assert.equal((await getDoc(doc(db, "pets", PET_ID))).data().status, "reserved");
   });
 
   test("rejects cancellation with an empty, whitespace-only, or oversized reason", async () => {
@@ -2853,6 +3100,18 @@ function canonicalProposalData(options = currentHomeVisitOptions()) {
 function evaluationFields(result = "suitable") {
   return {
     status: "completed",
+    evaluationMessage: result === "follow_up"
+      ? "Your Home Visit is complete. HALAS will contact you about the next step."
+      : "Your Home Visit is complete. HALAS will now make the final application decision.",
+    completedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+}
+
+function internalEvaluationFields(result = "suitable", evaluatedBy = ADMIN_ID) {
+  return {
+    applicationId: applicationId(),
+    appointmentId: appointmentId(),
     addressVerified: true,
     residenceTypeConfirmed: "House",
     householdAgreement: "yes",
@@ -2864,10 +3123,9 @@ function evaluationFields(result = "suitable") {
     staffObservations: "The environment was inspected by shelter staff.",
     evaluationNotes: result === "follow_up" ? "Landlord permission is still required." : "Suitable for the selected pet.",
     evaluationResult: result,
-    evaluatedBy: ADMIN_ID,
+    evaluatedBy,
     evaluatedAt: serverTimestamp(),
-    completedAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
+    evaluationHistory: []
   };
 }
 
@@ -2935,6 +3193,7 @@ async function completeCanonicalEvaluation(result = "suitable") {
   const admin = adminDb();
   const batch = writeBatch(admin);
   batch.update(doc(admin, "appointments", appointmentId()), evaluationFields(result));
+  batch.set(doc(admin, "homeEvaluations", appointmentId()), internalEvaluationFields(result));
   batch.update(doc(admin, "applications", applicationId()), {
     status: result === "suitable" ? "home_visit_completed" : "reviewing",
     visitCompletedAt: result === "suitable" ? serverTimestamp() : null,
@@ -2943,6 +3202,51 @@ async function completeCanonicalEvaluation(result = "suitable") {
   });
   batch.delete(doc(admin, "visitSlots", visitSlotId()));
   await batch.commit();
+}
+
+async function seedOwnedLegacyInternalAppointment(suffix = "legacy") {
+  const legacyApplicationId = `${USER_ID}_${suffix}`;
+  const legacyAppointmentId = `${legacyApplicationId}_visit`;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "applications", legacyApplicationId), {
+      userId: USER_ID,
+      applicantId: USER_ID,
+      petId: `${suffix}-pet`,
+      status: "home_visit_completed",
+      activeAppointmentId: legacyAppointmentId
+    });
+    await setDoc(doc(db, "appointments", legacyAppointmentId), {
+      applicationId: legacyApplicationId,
+      userId: USER_ID,
+      applicantId: USER_ID,
+      petId: `${suffix}-pet`,
+      status: "completed",
+      staffObservations: "Legacy staff-only assessment detail."
+    });
+  });
+  return { legacyApplicationId, legacyAppointmentId };
+}
+
+async function readAppointmentsFromOwnedApplications(db, userId, maxApplications = null) {
+  const constraints = [where("userId", "==", userId)];
+  if (maxApplications) constraints.push(limit(maxApplications));
+  const applicationSnapshot = await getDocs(query(
+    collection(db, "applications"),
+    ...constraints
+  ));
+  const appointmentIds = [...new Set(applicationSnapshot.docs
+    .map((applicationDoc) => applicationDoc.data().activeAppointmentId)
+    .filter((appointmentIdValue) => typeof appointmentIdValue === "string" && appointmentIdValue))];
+  const appointmentReads = await Promise.all(appointmentIds.map(async (appointmentIdValue) => {
+    try {
+      const snapshot = await getDoc(doc(db, "appointments", appointmentIdValue));
+      return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
+    } catch {
+      return null;
+    }
+  }));
+  return appointmentReads.filter(Boolean);
 }
 
 function homeVisitChangeRequestBatch(db, type = "reschedule") {
@@ -3012,6 +3316,47 @@ function unableToCompleteBatch(db) {
 }
 
 describe("pre-defense access and Home Visit guards", () => {
+  test("a stale admin cannot replace a newer Home Visit proposal", async () => {
+    const original = await prepareCanonicalProposal();
+    const replacementScheduledAt = visitSlotTimestamp("later");
+    const replacementSlotId = visitSlotId("later");
+    const replacementSlotKey = visitSlotKey("later");
+    const admin = adminDb();
+    const batch = writeBatch(admin);
+    batch.update(doc(admin, "appointments", appointmentId()), {
+      status: "proposed",
+      scheduledAt: replacementScheduledAt,
+      scheduleText: "Stale replacement proposal",
+      slotId: replacementSlotId,
+      slotKey: replacementSlotKey,
+      proposedAt: serverTimestamp(),
+      proposedBy: ADMIN_ID,
+      updatedAt: serverTimestamp()
+    });
+    batch.set(doc(admin, "visitSlots", replacementSlotId), {
+      appointmentId: appointmentId(),
+      applicationId: applicationId(),
+      slotKey: replacementSlotKey,
+      scheduledAt: replacementScheduledAt,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    batch.update(doc(admin, "applications", applicationId()), {
+      status: "reviewing",
+      visitScheduledAt: null,
+      activeAppointmentId: appointmentId(),
+      updatedAt: serverTimestamp()
+    });
+    batch.delete(doc(admin, "visitSlots", original.slotId));
+
+    await assertFails(batch.commit());
+
+    const appointment = (await getDoc(doc(admin, "appointments", appointmentId()))).data();
+    assert.equal(appointment.scheduledAt.toMillis(), original.scheduledAt.toMillis());
+    assert.equal((await getDoc(doc(admin, "visitSlots", original.slotId))).exists(), true);
+    assert.equal((await getDoc(doc(admin, "visitSlots", replacementSlotId))).exists(), false);
+  });
+
   test("[pre-defense] unauthenticated adopter workflow mutation is denied", async () => {
     const db = testEnv.unauthenticatedContext().firestore();
     await assertFails(setDoc(doc(db, "applications", applicationId()), validApplication()));
@@ -3167,6 +3512,29 @@ describe("pre-defense access and Home Visit guards", () => {
 });
 
 describe("canonical Home Visit workflow", () => {
+  test("adopter Home Visits page loads owned active appointments directly when the collection query is unsafe", async () => {
+    await prepareCanonicalProposal();
+    const { legacyAppointmentId } = await seedOwnedLegacyInternalAppointment("legacy-home-visits");
+    const adopter = userDb();
+
+    const appointments = await readAppointmentsFromOwnedApplications(adopter, USER_ID);
+
+    assert.deepEqual(appointments.map((appointment) => appointment.id), [appointmentId()]);
+    await assertFails(getDoc(doc(adopter, "appointments", legacyAppointmentId)));
+  });
+
+  test("adopter dashboard derives direct appointment reads from its limited owned application set", async () => {
+    await completeCanonicalEvaluation("suitable");
+    const { legacyAppointmentId } = await seedOwnedLegacyInternalAppointment("legacy-dashboard");
+    const adopter = userDb();
+
+    const appointments = await readAppointmentsFromOwnedApplications(adopter, USER_ID, 20);
+
+    assert.deepEqual(appointments.map((appointment) => appointment.id), [appointmentId()]);
+    await assertFails(getDoc(doc(adopter, "appointments", legacyAppointmentId)));
+    await assertFails(getDoc(doc(adopter, "homeEvaluations", appointmentId())));
+  });
+
   test("admin requests availability and only the owning adopter can submit two or three current options", async () => {
     await createValidApplication();
     await markApplicationReviewing(adminDb());
@@ -3315,6 +3683,7 @@ describe("canonical Home Visit workflow", () => {
     const admin = adminDb();
     const batch = writeBatch(admin);
     batch.update(doc(admin, "appointments", appointmentId()), evaluationFields("suitable"));
+    batch.set(doc(admin, "homeEvaluations", appointmentId()), internalEvaluationFields("suitable"));
     batch.update(doc(admin, "applications", applicationId()), {
       status: "home_visit_completed", visitCompletedAt: serverTimestamp(), activeAppointmentId: appointmentId(), updatedAt: serverTimestamp()
     });
@@ -3328,10 +3697,8 @@ describe("canonical Home Visit workflow", () => {
     await makeCanonicalScheduleDue();
     const adopter = userDb();
     const batch = writeBatch(adopter);
-    batch.update(doc(adopter, "appointments", appointmentId()), {
-      ...evaluationFields("suitable"),
-      evaluatedBy: USER_ID
-    });
+    batch.update(doc(adopter, "appointments", appointmentId()), evaluationFields("suitable"));
+    batch.set(doc(adopter, "homeEvaluations", appointmentId()), internalEvaluationFields("suitable", USER_ID));
     batch.update(doc(adopter, "applications", applicationId()), {
       status: "home_visit_completed", visitCompletedAt: serverTimestamp(), activeAppointmentId: appointmentId(), updatedAt: serverTimestamp()
     });
@@ -3341,12 +3708,33 @@ describe("canonical Home Visit workflow", () => {
 
   test("authorized admin evaluation records structured fields and suitable result permits approval", async () => {
     await assertSucceeds(completeCanonicalEvaluation("suitable"));
-    const evaluation = (await getDoc(doc(adminDb(), "appointments", appointmentId()))).data();
-    assert.equal(evaluation.status, "completed");
+    const appointment = (await getDoc(doc(adminDb(), "appointments", appointmentId()))).data();
+    const evaluation = (await getDoc(doc(adminDb(), "homeEvaluations", appointmentId()))).data();
+    assert.equal(appointment.status, "completed");
+    assert.equal(appointment.evaluationMessage, "Your Home Visit is complete. HALAS will now make the final application decision.");
+    assert.equal("evaluationNotes" in appointment, false);
     assert.equal(evaluation.evaluationResult, "suitable");
     assert.equal(evaluation.evaluatedBy, ADMIN_ID);
+    await assertSucceeds(getDoc(doc(userDb(), "appointments", appointmentId())));
+    await assertSucceeds(getDocs(query(
+      collection(userDb(), "appointments"),
+      where("userId", "==", USER_ID)
+    )));
+    await assertFails(getDoc(doc(userDb(), "homeEvaluations", appointmentId())));
     await assertSucceeds(automaticApprovalBatch(adminDb()).commit());
     assert.equal((await getDoc(doc(adminDb(), "pets", PET_ID))).data().status, "reserved");
+  });
+
+  test("adopters cannot read legacy records that still embed staff assessment fields", async () => {
+    await confirmCanonicalProposal();
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), "appointments", appointmentId()), {
+        type: deleteField(),
+        staffObservations: "Staff-only legacy assessment detail."
+      });
+    });
+    await assertFails(getDoc(doc(userDb(), "appointments", appointmentId())));
+    await assertSucceeds(getDoc(doc(adminDb(), "appointments", appointmentId())));
   });
 
   test("suitable evaluation permits approval while follow-up blocks it", async () => {

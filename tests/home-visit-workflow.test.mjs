@@ -62,9 +62,33 @@ test("structured evaluation enforces the time gate and suitable approval prerequ
     assert.match(workflows, /Date\.now\(\) < scheduledMillis/);
     assert.match(workflows, /"addressVerified", "residenceTypeConfirmed", "householdAgreement", "petAllowed"/);
     assert.match(workflows, /\["suitable", "follow_up", "unsuitable"\]\.includes/);
-    assert.match(workflows, /status: result === "suitable" \? "home_visit_completed" : "reviewing"/);
-    assert.match(workflows, /normalizedStatus\(approvalAppointment\.evaluationResult\) !== "suitable"/);
+    assert.match(workflows, /const nextApplicationStatus = result === "suitable" \? "home_visit_completed" : "reviewing"/);
+    assert.match(workflows, /status: nextApplicationStatus/);
+    assert.match(workflows, /normalizedStatus\(approvalEvaluation\.evaluationResult\) !== "suitable"/);
     assert.match(workflows, /Complete the Home Evaluation and mark the applicant Suitable before approving/);
+});
+
+test("staff-only assessment notes are separated from the adopter-visible evaluation message", async () => {
+    const [workflows, evaluationPage, adopterAppointments, adminDetails, adminDashboard, rules] = await Promise.all([
+        source("admin/firestore-workflows.mjs"),
+        source("admin/home-evaluation.html"),
+        source("user/appointment.html"),
+        source("admin/application-details.html"),
+        source("admin/dashboard.html"),
+        source("firestore.rules")
+    ]);
+    assert.match(workflows, /doc\(db, "homeEvaluations", appointmentId\)/);
+    assert.match(workflows, /transaction\.set\(evaluationRef,[\s\S]*staffObservations:[\s\S]*evaluationNotes:/);
+    assert.match(workflows, /transaction\.update\(appointmentRef, \{[\s\S]{0,180}evaluationMessage: adopterMessage/);
+    assert.doesNotMatch(workflows, /transaction\.update\(appointmentRef, \{\s*\.\.\.evaluation/);
+    assert.match(evaluationPage, /Internal evaluation \/ follow-up notes[\s\S]*\(staff only\)/);
+    assert.match(evaluationPage, /Message to adopter[\s\S]*visible in their Home Visit record and notification/);
+    assert.match(adopterAppointments, /escapeHtml\(visit\.evaluationMessage\)/);
+    assert.doesNotMatch(adopterAppointments, /visit\.(staffObservations|evaluationNotes|potentialSafetyHazards)/);
+    assert.match(adminDetails, /getDoc\(doc\(db, "homeEvaluations", currentAppointment\.id\)\)/);
+    assert.match(adminDashboard, /getCollectionItems\("homeEvaluations"\)/);
+    assert.match(adminDashboard, /homeEvaluationFor\(appointment\)/);
+    assert.match(rules, /match \/homeEvaluations\/\{evaluationId\}[\s\S]*allow read: if isAdmin\(\)/);
 });
 
 test("availability is locked across active Home Visit scheduling layers", async () => {
@@ -98,12 +122,14 @@ test("Home Evaluation page is admin-guarded, structured, time-aware, and syntact
     for (const field of [
         "addressVerified", "residenceTypeConfirmed", "householdAgreement", "petAllowed",
         "environmentSafe", "spaceAppropriate", "existingPetsConsidered",
-        "potentialSafetyHazards", "staffObservations", "evaluationNotes", "evaluationResult"
+        "potentialSafetyHazards", "staffObservations", "evaluationNotes", "adopterMessage", "evaluationResult"
     ]) {
         assert.match(page, new RegExp(`(?:id|name)="${field}"`));
     }
     assert.match(page, /Date\.now\(\) >= scheduledAt\.getTime\(\)/);
     assert.match(page, /completeHomeEvaluationAtomically\(db, appointmentId, currentAdmin\.uid, result\)/);
+    assert.match(page, /Assessment fields are staff-only and are never shown to the adopter/);
+    assert.match(page, /Message to adopter/);
     assert.match(page, /title: "Home Evaluation Completed",\s*tone: "green"/);
     assert.match(page, /src="\.\.\/protected-page\.mjs"/);
     assert.doesNotMatch(page, /HALAS Shelter Office/);
@@ -146,9 +172,10 @@ test("scheduler proposes at the confirmed residence and never defaults to a shel
 test("rules protect privacy, trusted evaluation fields, timestamps, and historical records", async () => {
     const rules = await source("firestore.rules");
     assert.match(rules, /resource\.data\.scheduledAt <= request\.time/);
-    assert.match(rules, /data\.evaluatedBy == request\.auth\.uid/);
-    assert.match(rules, /validHomeEvaluationValues\(data\)/);
-    assert.match(rules, /allow read: if isAdmin\(\) \|\| ownsExistingRecord\(\)/);
+    assert.match(rules, /evaluation\.data\.evaluatedBy == request\.auth\.uid/);
+    assert.match(rules, /validHomeEvaluationValues\(evaluation\.data\)/);
+    assert.match(rules, /match \/homeEvaluations\/\{evaluationId\}[\s\S]*allow read: if isAdmin\(\)/);
+    assert.match(rules, /ownsExistingRecord\(\)[\s\S]{0,120}&& !hasInternalHomeEvaluationFields\(resource\.data\)/);
     assert.match(rules, /match \/appointments\/\{appointmentId\}[\s\S]*allow delete: if false/);
     assert.match(rules, /homeVisitAddressSnapshot/);
 });
@@ -220,6 +247,14 @@ test("proposed Home Visit guidance surfaces both real adopter actions", async ()
         assert.match(page, /Confirm Schedule/);
         assert.match(page, /Request Another Schedule/);
     }
+});
+
+test("adopter Home Visits derives appointment reads from owned applications", async () => {
+    const page = await source("user/appointment.html");
+    assert.match(page, /collection\(db, "applications"\)[\s\S]*where\("userId", "==", user\.uid\)/);
+    assert.match(page, /applicationDoc\.data\(\)\.activeAppointmentId/);
+    assert.match(page, /getDoc\(doc\(db, "appointments", appointmentId\)\)/);
+    assert.doesNotMatch(page, /collection\(db, "appointments"\)/);
 });
 
 test("request-another-schedule requires future replacement availability and keeps notes optional", async () => {

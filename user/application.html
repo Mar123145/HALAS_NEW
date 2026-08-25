@@ -134,7 +134,7 @@
                     <span aria-hidden="true">+</span> Add Another Option
                 </button>
             </div>
-            <label for="availabilityNotes" class="mt-5 block text-sm font-semibold text-gray-700">Scheduling Notes <span class="font-normal text-gray-400">(optional)</span></label>
+            <label for="availabilityNotes" class="mt-5 block text-sm font-semibold text-gray-700">Scheduling notes for HALAS staff <span class="font-normal text-gray-400">(optional, visible to you and staff)</span></label>
             <textarea id="availabilityNotes" maxlength="1000" rows="3" class="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3" placeholder="Access instructions or helpful scheduling details. Do not include sensitive information not needed for the visit."></textarea>
             <div class="mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4">
                 <p class="text-xs font-semibold uppercase tracking-wide text-blue-600">Home Visit Address</p>
@@ -160,17 +160,16 @@
         import {
             getFirestore,
             collection,
-            addDoc,
             doc,
             getDoc,
             getDocs,
             query,
-            serverTimestamp,
             where
         } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
         import { firebaseConfig } from "../firebase-config.js";
         import { canWithdrawApplication, isWorkflowConflict, submitHomeVisitAvailabilityAtomically, withdrawApplicationAtomically } from "../admin/firestore-workflows.mjs";
         import { showFeedbackMessage } from "./feedback-dialog.mjs";
+        import { createWorkflowNotification } from "./workflow-notifications.mjs";
 
 
         const app = initializeApp(firebaseConfig);
@@ -299,17 +298,111 @@
                 <p class="mt-1 text-sm text-gray-700">${escapeHtml(appointment.homeVisitAddressSnapshot || appointment.location || "Your confirmed residential address")}</p>`;
         }
 
-        function applicationGuidanceHtml(app) {
+        function adopterApplicationActionContext(app) {
             const applicationStatus = normalizeStatus(app.status);
-            const visitStatus = normalizeStatus(app.activeHomeVisitStatus);
+            const visitStatus = normalizeStatus(app.activeHomeVisitStatus || "");
+            const adoptionStatus = normalizeStatus(app.adoption?.status || "");
+            const handoverStatus = normalizeStatus(app.adoption?.handoverStatus || "");
+            const context = (key, requiresAction, message) => ({ key, requiresAction, message });
+
+            if (adoptionStatus === "completed") return context("adoption_complete", false, "No further action is required. Your adoption is complete.");
+            if (adoptionStatus === "cancelled") return context("adoption_cancelled", false, "No further action is required. This adoption was cancelled.");
+            if (adoptionStatus === "pending_handover") {
+                if (handoverStatus === "proposed") return context("respond_handover", true, "Confirm the proposed handover or request another schedule on your dashboard.");
+                if (handoverStatus === "scheduled") return context("attend_handover", true, "Attend the confirmed adoption handover.");
+                if (handoverStatus === "reschedule_requested") return context("wait_handover_reschedule", false, "Wait for HALAS to propose another handover schedule. No action is required from you right now.");
+                return context("wait_handover", false, "Wait for HALAS to propose an adoption handover schedule. No action is required from you right now.");
+            }
+            if (["rejected", "withdrawn", "cancelled"].includes(applicationStatus)) {
+                return context("application_closed", false, `No further action is required. This application is ${statusLabel(applicationStatus).toLowerCase()}.`);
+            }
+            if (visitStatus === "proposed") return context("respond_home_visit", true, "Confirm the proposed Home Visit schedule or request another time.");
+            if (visitStatus === "scheduled" || applicationStatus === "home_visit_scheduled") return context("attend_home_visit", true, "Attend the Home Evaluation at the confirmed date and time.");
+            if (["reschedule_requested", "cancel_requested"].includes(visitStatus)) return context("wait_home_visit_change", false, "Wait for HALAS to respond to your Home Visit change request. No action is required from you right now.");
+            if (visitStatus === "completed" && applicationStatus === "reviewing") return context("wait_evaluation_review", false, "Wait for HALAS to review the Home Evaluation outcome. No action is required from you right now.");
+            if (applicationStatus === "home_visit_completed") return context("wait_final_decision", false, "Wait for HALAS to make the final application decision. No action is required from you right now.");
+            if (applicationStatus === "approved") return context("wait_handover_record", false, "Wait for HALAS to prepare your adoption handover details. No action is required from you right now.");
+            if (applicationStatus === "reviewing" && app.homeVisitAvailabilityStatus === "requested") return context("provide_home_visit_availability", true, "Submit your current Home Visit availability below.");
+            if (applicationStatus === "reviewing" && app.homeVisitAvailabilityStatus === "submitted") return context("wait_home_visit_proposal", false, "HALAS is arranging your Home Visit. No action is required from you right now.");
+            if (applicationStatus === "reviewing") return context("wait_review", false, "HALAS is reviewing your application. No action is required from you right now.");
+            return context("wait_review_start", false, "Wait for HALAS to begin reviewing your application. No action is required from you right now.");
+        }
+
+        function applicationContextGuidanceHtml(actionContext) {
+            const actionClass = actionContext.requiresAction
+                ? "border-amber-300 bg-amber-50 text-amber-950"
+                : "border-blue-200 bg-blue-50 text-blue-950";
+            const labelClass = actionContext.requiresAction ? "text-amber-700" : "text-blue-700";
+            return `<section class="mt-4 rounded-xl border px-4 py-3 ${actionClass}" aria-label="Current application guidance">
+                <p class="text-xs font-bold uppercase tracking-wider ${labelClass}">${actionContext.requiresAction ? "Action Required" : "Next Step"}</p>
+                <p class="mt-1 text-sm font-semibold">${escapeHtml(actionContext.message)}</p>
+            </section>`;
+        }
+
+        function applicationProgressHtml(app) {
+            const applicationStatus = normalizeStatus(app.status);
+            const visitStatus = normalizeStatus(app.activeHomeVisitStatus || "");
+            const adoption = app.adoption || null;
+            const adoptionStatus = normalizeStatus(adoption?.status || "");
+            const handoverStatus = normalizeStatus(adoption?.handoverStatus || "");
+            const terminalApplication = ["rejected", "withdrawn", "cancelled"].includes(applicationStatus);
+            const terminalHandover = adoptionStatus === "cancelled";
+
+            let currentStage = 0;
+            if (applicationStatus === "reviewing") currentStage = 1;
+            if (["proposed", "scheduled", "reschedule_requested", "cancel_requested", "completed"].includes(visitStatus)
+                || applicationStatus === "home_visit_scheduled") currentStage = 2;
+            if (applicationStatus === "home_visit_completed") currentStage = 3;
+            if (applicationStatus === "approved" || adoption) currentStage = 4;
+            if (adoptionStatus === "completed") currentStage = 5;
+            if (terminalApplication && !adoption) currentStage = 3;
+
+            const stages = ["Submitted", "Review", "Home Visit", "Decision", "Handover", "Complete"];
+            const timeline = stages.map((label, index) => {
+                let state = index < currentStage ? "completed" : index === currentStage ? "current" : "upcoming";
+                if ((terminalApplication || terminalHandover) && index > currentStage) state = "not_reached";
+                const stateLabel = state === "completed"
+                    ? "Completed"
+                    : state === "current"
+                        ? "Current"
+                        : state === "not_reached"
+                            ? "Not reached"
+                            : "Upcoming";
+                const itemClass = state === "current"
+                    ? "border-blue-300 bg-blue-50"
+                    : state === "completed"
+                        ? "border-green-200 bg-green-50"
+                        : "border-gray-200 bg-gray-50";
+                const markerClass = state === "current"
+                    ? "bg-blue-600 text-white"
+                    : state === "completed"
+                        ? "bg-green-600 text-white"
+                        : "bg-gray-200 text-gray-500";
+                return `<li class="rounded-lg border px-2 py-2 ${itemClass}" ${state === "current" ? 'aria-current="step"' : ""}>
+                    <div class="flex items-center gap-1.5">
+                        <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${markerClass}">${state === "completed" ? "&#10003;" : index + 1}</span>
+                        <span class="truncate text-xs font-bold text-gray-900">${label}</span>
+                    </div>
+                    <p class="mt-1 text-[11px] font-medium text-gray-600">${stateLabel}</p>
+                </li>`;
+            }).join("");
+
+            return `<section class="mt-5 rounded-xl border border-gray-200 bg-white p-4" aria-label="Application progress">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="font-bold text-gray-900">Application Progress</h3>
+                    <span class="text-xs font-semibold text-blue-700">${escapeHtml(statusLabel(app.status))}</span>
+                </div>
+                <ol class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">${timeline}</ol>
+            </section>`;
+        }
+
+        function applicationGuidanceHtml(app, actionContext) {
             const appointment = app.activeHomeVisit || {};
 
-            if (visitStatus === "proposed") {
+            if (actionContext.key === "respond_home_visit") {
                 return `<div class="mt-5 rounded-xl border-2 border-amber-300 bg-amber-50 p-5">
-                    <p class="text-xs font-bold uppercase tracking-wider text-amber-700">Action Required</p>
                     <p class="mt-1 text-lg font-bold text-amber-950">Home Visit Schedule Proposed</p>
                     ${appointmentScheduleHtml(appointment)}
-                    <p class="mt-3 text-sm text-amber-900">Please confirm whether this schedule works.</p>
                     <div class="mt-4 flex flex-wrap gap-3">
                         <a href="appointment.html" class="rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700">Confirm Schedule</a>
                         <a href="appointment.html" class="rounded-xl border border-amber-400 px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100">Request Another Schedule</a>
@@ -317,7 +410,7 @@
                 </div>`;
             }
 
-            if (visitStatus === "scheduled" || applicationStatus === "home_visit_scheduled") {
+            if (actionContext.key === "attend_home_visit") {
                 return `<div class="mt-5 rounded-xl border border-blue-200 bg-blue-50 p-5">
                     <p class="text-xs font-bold uppercase tracking-wider text-blue-700">Home Visit Scheduled</p>
                     ${appointmentScheduleHtml(appointment)}
@@ -326,49 +419,36 @@
                 </div>`;
             }
 
-            if (applicationStatus === "home_visit_completed") {
+            if (actionContext.key === "wait_final_decision") {
                 return `<div class="mt-5 rounded-xl border border-green-200 bg-green-50 p-5">
                     <p class="text-xs font-bold uppercase tracking-wider text-green-700">Home Evaluation Completed</p>
-                    <p class="mt-2 text-sm text-green-950">HALAS has completed the Home Evaluation. Your application is awaiting the shelter's final decision.</p>
-                    <p class="mt-2 text-sm font-semibold text-green-900">No action is required right now.</p>
                 </div>`;
             }
 
-            if (["reschedule_requested", "cancel_requested"].includes(visitStatus)) {
+            if (actionContext.key === "wait_home_visit_change") {
                 return `<div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-5">
                     <p class="font-bold text-amber-950">Home Visit change request received</p>
-                    <p class="mt-2 text-sm text-amber-900">HALAS is reviewing your request. Your adoption application remains active, and no action is required right now.</p>
                 </div>`;
             }
 
-            if (applicationStatus !== "reviewing") return "";
-
-            if (app.homeVisitAvailabilityStatus === "requested") {
+            if (actionContext.key === "provide_home_visit_availability") {
                 return `<div class="mt-5 rounded-xl border-2 border-indigo-300 bg-indigo-50 p-5">
                     <p class="text-xs font-bold uppercase tracking-wider text-indigo-700">Application Under Review</p>
-                    <p class="mt-2 text-xs font-bold uppercase tracking-wide text-indigo-600">Next Step</p>
                     <p class="text-lg font-bold text-indigo-950">Provide Home Visit Availability</p>
                     <p class="mt-2 text-sm text-indigo-900">Your application passed the initial review. Please provide 2–3 current dates and times when someone will be available for the Home Evaluation.</p>
                     <button type="button" data-home-visit-availability="${escapeHtml(app.id)}" class="mt-4 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Provide Availability</button>
                 </div>`;
             }
 
-            if (app.homeVisitAvailabilityStatus === "submitted") {
+            if (actionContext.key === "wait_home_visit_proposal") {
                 return `<div class="mt-5 rounded-xl border border-green-200 bg-green-50 p-5">
                     <p class="text-xs font-bold uppercase tracking-wider text-green-700">Application Under Review</p>
                     <p class="mt-2 font-bold text-green-950">✓ Home Visit Availability Submitted</p>
-                    <p class="mt-2 text-sm text-green-900">HALAS is arranging your Home Visit.</p>
-                    <p class="mt-2 text-sm font-semibold text-green-900">No action is required from you right now.</p>
                     ${formattedAvailabilityOptionsHtml(app.homeVisitAvailabilityOptions)}
                 </div>`;
             }
 
-            return `<div class="mt-5 rounded-xl border border-blue-200 bg-blue-50 p-5">
-                <p class="text-xs font-bold uppercase tracking-wider text-blue-700">Application Under Review</p>
-                <p class="mt-2 text-sm text-blue-950">HALAS is currently reviewing your adoption application.</p>
-                <p class="mt-2 text-sm font-semibold text-blue-900">No action is required from you right now.</p>
-                <p class="mt-1 text-sm text-blue-900">We will notify you when the next step becomes available.</p>
-            </div>`;
+            return "";
         }
 
         function hasActiveHomeVisitSchedule(status) {
@@ -447,10 +527,11 @@
                     : normalized === "approved"
                         ? `<p class="max-w-xs text-sm text-amber-700">Approved applications must be cancelled by shelter staff. Contact the shelter if you cannot continue.</p>`
                         : "";
-                const workflowGuidance = applicationGuidanceHtml(app);
+                const actionContext = adopterApplicationActionContext(app);
+                const workflowGuidance = applicationGuidanceHtml(app, actionContext);
 
                 return `
-                    <article class="bg-white border border-gray-200 rounded-xl shadow-sm p-6">
+                    <article id="application-${encodeURIComponent(app.id)}" class="bg-white border border-gray-200 rounded-xl shadow-sm p-6 scroll-mt-24">
                         <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
                             <div>
                                 <div class="flex flex-wrap items-center gap-3 mb-2">
@@ -492,12 +573,22 @@
                         </div>
                         ${withdrawalDetails}
                         ${rejectionDetails}
+                        ${applicationProgressHtml(app)}
+                        ${applicationContextGuidanceHtml(actionContext)}
                         ${workflowGuidance}
                     </article>
                 `;
             }).join("");
 
             lucide.createIcons();
+            const sourceApplicationId = window.location.hash.slice(1);
+            if (sourceApplicationId) {
+                window.requestAnimationFrame(() => {
+                    const sourceApplication = document.getElementById(sourceApplicationId);
+                    sourceApplication?.scrollIntoView({ block: "center" });
+                    sourceApplication?.classList.add("ring-2", "ring-blue-300");
+                });
+            }
         }
 
         function openWithdrawModal(appRecord) {
@@ -553,7 +644,7 @@
 
             let notificationFailed = false;
             try {
-                await addDoc(collection(db, "notifications"), {
+                await createWorkflowNotification(db, `application-withdrawn:${applicationId}`, {
                     userId: currentUser.uid,
                     audience: "admin",
                     title: "Application Withdrawn",
@@ -561,9 +652,7 @@
                     type: "application",
                     status: "unread",
                     applicationId,
-                    petId: appRecord.petId || "",
-                    createdAt: serverTimestamp(),
-                    updatedAt: serverTimestamp()
+                    petId: appRecord.petId || ""
                 });
             } catch (notificationError) {
                 notificationFailed = true;
@@ -695,7 +784,8 @@
                 });
                 let notificationSent = true;
                 try {
-                    await addDoc(collection(db, "notifications"), {
+                    const availabilityKey = options.map((option) => `${option.date}-${option.availableFrom}-${option.availableUntil}`).join("_");
+                    await createWorkflowNotification(db, `home-visit-availability-submitted:${availabilityApplicationId}:${availabilityKey}`, {
                         userId: currentUser.uid,
                         audience: "admin",
                         title: "Home Visit Availability Submitted",
@@ -703,9 +793,7 @@
                         type: "appointment",
                         status: "unread",
                         applicationId: availabilityApplicationId,
-                        petId: appRecord?.petId || "",
-                        createdAt: serverTimestamp(),
-                        updatedAt: serverTimestamp()
+                        petId: appRecord?.petId || ""
                     });
                 } catch (notificationError) {
                     notificationSent = false;
@@ -732,14 +820,25 @@
         }
 
         async function loadApplications(user) {
-            const snapshot = await getDocs(query(
-                collection(db, "applications"),
-                where("userId", "==", user.uid)
-            ));
+            const [snapshot, adoptionSnapshot] = await Promise.all([
+                getDocs(query(
+                    collection(db, "applications"),
+                    where("userId", "==", user.uid)
+                )),
+                getDocs(query(
+                    collection(db, "adoptions"),
+                    where("adopterId", "==", user.uid)
+                ))
+            ]);
+            const adoptionsByApplication = new Map(adoptionSnapshot.docs.map((docSnap) => {
+                const adoption = { id: docSnap.id, ...docSnap.data() };
+                return [adoption.applicationId, adoption];
+            }));
 
             applications = snapshot.docs.map((docSnap) => ({
                 id: docSnap.id,
-                ...docSnap.data()
+                ...docSnap.data(),
+                adoption: adoptionsByApplication.get(docSnap.id) || null
             })).sort((a, b) => timestampMillis(b.createdAt || b.submittedAt || b.date) - timestampMillis(a.createdAt || a.submittedAt || a.date));
 
             await Promise.all(applications.map(async (application) => {
